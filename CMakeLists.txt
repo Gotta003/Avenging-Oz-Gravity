@@ -14,6 +14,13 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(raylib)
 
-add_executable(game src/main.cpp
-        src/main.cpp)
+add_library(game_core STATIC
+		src/game/card.cpp
+)
+target_include_directories(game_core PUBLIC src)
+
+add_executable(game src/main.cpp)
 target_link_libraries(game PRIVATE raylib)
+
+add_executable(console_test src/console_test.cpp)
+target_link_libraries(console_test PRIVATE game_core)
