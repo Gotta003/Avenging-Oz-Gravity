@@ -6,17 +6,17 @@ const int CARD_W=100;
 const int CARD_H=140;
 
 Vector2 clamp_to_window(Vector2 input, int width, int height, int screen_w, int screen_h) {
-    Vector2 center{0.0f, 0.0f};
-    center.x=std::clamp(input.x, 0.0f, float(screen_w-width));
-    center.y=std::clamp(input.y, 0.0f, float(screen_h-height));
-    return center;
+    Vector2 result{0.0f, 0.0f};
+    result.x=std::clamp(input.x, 0.0f, float(screen_w-width));
+    result.y=std::clamp(input.y, 0.0f, float(screen_h-height));
+    return result;
 }
 
 int main() {
     //1. create the window (800x600, any title) and set the target FPS to 60
     InitWindow(800, 600, "Avenging Oz Gravity");
-    int SCREEN_W=GetScreenWidth();
-    int SCREEN_H=GetScreenHeight();
+    const int SCREEN_W=GetScreenWidth();
+    const int SCREEN_H=GetScreenHeight();
     SetTargetFPS(60);
     Vector2 cardPos={200.0f, 300.0f};
     Vector2 box{100.0f, 100.0f};
