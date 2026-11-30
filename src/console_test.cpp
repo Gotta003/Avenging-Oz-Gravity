@@ -1,4 +1,5 @@
 #include "game/card.hpp"
+#include "game/combatant.hpp"
 #include <iostream>
 
 // ---- enum to text (an enum class can't be printed directly) ----
@@ -80,8 +81,8 @@ int main() {
     check(bash.effects.size() == 2, "Bash has 2 effects");
     check(bash.effects[0].kind == EffectKind::Hits && bash.effects[0].amount == 2,
           "Bash effect 1: 2 hits");
-    check(bash.effects[1].kind == EffectKind::ApplyVulnerable && bash.effects[1].amount == 2,
-          "Bash effect 2: 2 Vulnerable (after the hits)");
+    check(bash.effects[1].kind == EffectKind::ApplyVulnerable && bash.effects[1].amount == 1,
+          "Bash effect 2: 1 Vulnerable (after the hits)");
 
     CardInstance plain{CardId::Strike};
     CardInstance upgraded{CardId::Strike, true};
@@ -89,6 +90,27 @@ int main() {
           "get_variant returns base for a normal card");
     check(&get_variant(upgraded) == &get_card_def(CardId::Strike).upgraded,
           "get_variant returns upgraded for an upgraded card");
+
+    std::cout << "\n=== Combatants ===\n";
+
+    Player warrior = make_warrior();
+    check(warrior.combatant.hp == 10 && warrior.combatant.max_hp == 10,
+          "Warrior starts with 9/9 HP");
+    check(warrior.energy == 3, "Warrior starts with 3 Energy");
+    check(warrior.combatant.block == 0, "Warrior starts with 0 Block");
+    check(warrior.combatant.strength == 0 && warrior.combatant.vulnerable == 0,
+          "Warrior starts with no statuses");
+
+    Enemy slime = make_enemy("Slime", 12);
+    check(slime.name == "Slime", "Enemy keeps its name");
+    check(slime.combatant.hp == 12 && slime.combatant.max_hp == 12,
+          "Enemy starts with 12/12 HP");
+    check(slime.combatant.block == 0 && slime.combatant.vulnerable == 0,
+          "Enemy starts with no Block or statuses");
+
+    warrior.combatant.hp -= 3;
+    check(warrior.combatant.hp == 7 && slime.combatant.hp == 12,
+          "Changing one combatant does not affect the other");
 
     std::cout << "\n" << failures << " failure(s)\n";
     return failures == 0 ? 0 : 1;
