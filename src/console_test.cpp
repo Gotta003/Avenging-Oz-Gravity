@@ -1,9 +1,103 @@
+// console_test.cpp: text-mode tests for the game_core library.
+//
+//   console_test            run every section
+//   console_test --cards    print the card table (no checks)
+//
+// The exit code is 0 when every check passes and 1 otherwise.
+
 #include "game/card.hpp"
 #include "game/combatant.hpp"
 #include "game/deck.hpp"
-#include <iostream>
+#include "game/rules.hpp"
 
-// ---- enum to text (an enum class can't be printed directly) ----
+#include <cstring>
+#include <iomanip>
+#include <iostream>
+#include <random>
+#include <string>
+#include <vector>
+
+// ============================================================
+// Values the tests expect from the rules of the game.
+// If a rule changes, change it here, in one place.
+// ============================================================
+namespace expect {
+constexpr int warrior_hp = 10;
+constexpr int start_energy = 3;
+constexpr int deck_size = 10;
+constexpr int bash_vulnerable = 1;
+}  // namespace expect
+
+// ============================================================
+// Mini test framework
+// ============================================================
+namespace framework {
+
+struct Counts {
+    int checks = 0;
+    int failures = 0;
+};
+
+struct Section {
+    const char* name;
+    void (*run)();
+};
+
+struct Result {
+    const char* name;
+    Counts counts;
+};
+
+Counts current;  // counts of the section that is running
+
+void check(bool ok, const std::string& description, const char* file, int line) {
+    ++current.checks;
+    if (ok) {
+        std::cout << "  PASS  " << description << "\n";
+    } else {
+        ++current.failures;
+        std::cout << "  FAIL  " << description << "   (" << file << ":" << line << ")\n";
+    }
+}
+
+Result run_section(const Section& section) {
+    std::cout << "\n[ " << section.name << " ]\n";
+    current = Counts{};
+    section.run();
+    std::cout << "  -> " << (current.checks - current.failures) << "/" << current.checks
+              << " passed\n";
+    return Result{section.name, current};
+}
+
+// Prints the summary table and returns the total number of failures.
+int print_summary(const std::vector<Result>& results) {
+    int total_checks = 0;
+    int total_failures = 0;
+
+    std::cout << "\n==================== Summary ====================\n";
+    for (const Result& r : results) {
+        const int passed = r.counts.checks - r.counts.failures;
+        std::cout << "  " << std::left << std::setw(14) << r.name << std::right
+                  << std::setw(3) << passed << "/" << std::left << std::setw(3)
+                  << r.counts.checks << std::right
+                  << (r.counts.failures == 0 ? "  ok" : "  FAILED") << "\n";
+        total_checks += r.counts.checks;
+        total_failures += r.counts.failures;
+    }
+    std::cout << "  -------------------------------------------------\n";
+    std::cout << "  " << (total_checks - total_failures) << "/" << total_checks
+              << " checks passed, " << total_failures << " failure(s)\n";
+    return total_failures;
+}
+
+}  // namespace framework
+
+#define CHECK(condition, description) \
+    framework::check((condition), (description), __FILE__, __LINE__)
+
+// ============================================================
+// Helpers for printing the card table
+// ============================================================
 const char* name_of(CardType t) {
     switch (t) {
         case CardType::Attack: return "Attack";
@@ -32,89 +126,87 @@ const char* name_of(Target t) {
     return "?";
 }
 
-// ---- printing ----
 void print_variant(const char* label, const CardVariant& v) {
     std::cout << "  " << label << " (cost " << v.cost << "):\n";
     for (const Effect& e : v.effects) {
-        std::cout << "    " << name_of(e.kind) << " " << e.amount
-                  << " -> " << name_of(e.target) << "\n";
+        std::cout << "    " << name_of(e.kind) << " " << e.amount << " -> "
+                  << name_of(e.target) << "\n";
     }
 }
 
-void print_card(CardId id) {
-    const CardDef& def = get_card_def(id);
-    std::cout << def.name << " [" << name_of(def.type) << "]\n";
-    print_variant("base", def.base);
-    print_variant("upgraded", def.upgraded);
-}
-
-// ---- tiny test helper ----
-int failures = 0;
-
-void check(bool condition, const char* description) {
-    std::cout << (condition ? "PASS: " : "FAIL: ") << description << "\n";
-    if (!condition) ++failures;
-}
-
-int main() {
-    std::cout << "=== Card table ===\n";
+void dump_cards() {
     for (CardId id : {CardId::Strike, CardId::Defend, CardId::Bash}) {
-        print_card(id);
+        const CardDef& def = get_card_def(id);
+        std::cout << def.name << " [" << name_of(def.type) << "]\n";
+        print_variant("base", def.base);
+        print_variant("upgraded", def.upgraded);
     }
+}
 
-    std::cout << "\n=== Checks ===\n";
+// ============================================================
+// Test sections. Each one is its own function, so variable
+// names cannot clash between sections.
+// ============================================================
+
+void test_cards() {
+    for (CardId id : {CardId::Strike, CardId::Defend, CardId::Bash}) {
+        const CardDef& def = get_card_def(id);
+        CHECK(def.id == id, "Table entry matches its id: " + def.name);
+    }
 
     const CardVariant& strike = get_card_def(CardId::Strike).base;
-    check(strike.cost == 1, "Strike costs 1");
-    check(strike.effects.size() == 1, "Strike has 1 effect");
-    check(strike.effects[0].kind == EffectKind::Hits && strike.effects[0].amount == 1,
+    CHECK(strike.cost == 1, "Strike costs 1");
+    CHECK(strike.effects.size() == 1, "Strike has 1 effect");
+    CHECK(strike.effects[0].kind == EffectKind::Hits && strike.effects[0].amount == 1,
           "Strike: 1 hit");
 
     const CardVariant& defend = get_card_def(CardId::Defend).base;
-    check(defend.cost == 1, "Defend costs 1");
-    check(defend.effects.size() == 1, "Defend has 1 effect");
-    check(defend.effects[0].kind == EffectKind::GainBlock && defend.effects[0].amount == 1
-          && defend.effects[0].target == Target::Self,
+    CHECK(defend.cost == 1, "Defend costs 1");
+    CHECK(defend.effects.size() == 1, "Defend has 1 effect");
+    CHECK(defend.effects[0].kind == EffectKind::GainBlock && defend.effects[0].amount == 1 &&
+              defend.effects[0].target == Target::Self,
           "Defend: 1 Block on self");
 
     const CardVariant& bash = get_card_def(CardId::Bash).base;
-    check(bash.cost == 2, "Bash costs 2");
-    check(bash.effects.size() == 2, "Bash has 2 effects");
-    check(bash.effects[0].kind == EffectKind::Hits && bash.effects[0].amount == 2,
+    CHECK(bash.cost == 2, "Bash costs 2");
+    CHECK(bash.effects.size() == 2, "Bash has 2 effects");
+    CHECK(bash.effects[0].kind == EffectKind::Hits && bash.effects[0].amount == 2,
           "Bash effect 1: 2 hits");
-    check(bash.effects[1].kind == EffectKind::ApplyVulnerable && bash.effects[1].amount == 1,
-          "Bash effect 2: 1 Vulnerable (after the hits)");
+    CHECK(bash.effects[1].kind == EffectKind::ApplyVulnerable &&
+              bash.effects[1].amount == expect::bash_vulnerable,
+          "Bash effect 2: Vulnerable, applied after the hits");
 
-    CardInstance plain{CardId::Strike};
-    CardInstance upgraded{CardId::Strike, true};
-    check(&get_variant(plain) == &get_card_def(CardId::Strike).base,
+    const CardInstance normal{CardId::Strike};
+    const CardInstance upgraded{CardId::Strike, true};
+    CHECK(&get_variant(normal) == &get_card_def(CardId::Strike).base,
           "get_variant returns base for a normal card");
-    check(&get_variant(upgraded) == &get_card_def(CardId::Strike).upgraded,
+    CHECK(&get_variant(upgraded) == &get_card_def(CardId::Strike).upgraded,
           "get_variant returns upgraded for an upgraded card");
+}
 
-    std::cout << "\n=== Combatants ===\n";
-
+void test_combatants() {
     Player warrior = make_warrior();
-    check(warrior.combatant.hp == 10 && warrior.combatant.max_hp == 10,
-          "Warrior starts with 9/9 HP");
-    check(warrior.energy == 3, "Warrior starts with 3 Energy");
-    check(warrior.combatant.block == 0, "Warrior starts with 0 Block");
-    check(warrior.combatant.strength == 0 && warrior.combatant.vulnerable == 0,
+    CHECK(warrior.combatant.hp == expect::warrior_hp &&
+              warrior.combatant.max_hp == expect::warrior_hp,
+          "Warrior starts at full HP");
+    CHECK(warrior.energy == expect::start_energy, "Warrior starts with full Energy");
+    CHECK(warrior.combatant.block == 0, "Warrior starts with 0 Block");
+    CHECK(warrior.combatant.strength == 0 && warrior.combatant.vulnerable == 0,
           "Warrior starts with no statuses");
 
     Enemy slime = make_enemy("Slime", 12);
-    check(slime.name == "Slime", "Enemy keeps its name");
-    check(slime.combatant.hp == 12 && slime.combatant.max_hp == 12,
+    CHECK(slime.name == "Slime", "Enemy keeps its name");
+    CHECK(slime.combatant.hp == 12 && slime.combatant.max_hp == 12,
           "Enemy starts with 12/12 HP");
-    check(slime.combatant.block == 0 && slime.combatant.vulnerable == 0,
+    CHECK(slime.combatant.block == 0 && slime.combatant.vulnerable == 0,
           "Enemy starts with no Block or statuses");
 
     warrior.combatant.hp -= 3;
-    check(warrior.combatant.hp == 7 && slime.combatant.hp == 12,
+    CHECK(warrior.combatant.hp == expect::warrior_hp - 3 && slime.combatant.hp == 12,
           "Changing one combatant does not affect the other");
+}
 
-    std::cout << "\n=== Deck ===\n";
-
+void test_deck() {
     auto count_id = [](const std::vector<CardInstance>& pile, CardId id) {
         int n = 0;
         for (const CardInstance& c : pile) {
@@ -130,13 +222,13 @@ int main() {
 
     // Starting deck contents
     Deck start = make_starting_deck();
-    check(start.total_cards() == 10, "Starting deck has 10 cards");
-    check(start.draw_pile().size() == 10 && start.hand().empty()
-          && start.discard_pile().empty() && start.exhaust_pile().empty(),
+    CHECK(start.total_cards() == expect::deck_size, "Starting deck has 10 cards");
+    CHECK(start.draw_pile().size() == 10 && start.hand().empty() &&
+              start.discard_pile().empty() && start.exhaust_pile().empty(),
           "All 10 cards start in the draw pile");
-    check(count_id(start.draw_pile(), CardId::Strike) == 5, "5 Strike");
-    check(count_id(start.draw_pile(), CardId::Defend) == 4, "4 Defend");
-    check(count_id(start.draw_pile(), CardId::Bash) == 1, "1 Bash");
+    CHECK(count_id(start.draw_pile(), CardId::Strike) == 5, "5 Strike");
+    CHECK(count_id(start.draw_pile(), CardId::Defend) == 4, "4 Defend");
+    CHECK(count_id(start.draw_pile(), CardId::Bash) == 1, "1 Bash");
 
     // Seeded shuffle
     Deck a = make_starting_deck();
@@ -144,55 +236,141 @@ int main() {
     std::mt19937 rng_a(42), rng_b(42);
     a.shuffle_draw_pile(rng_a);
     b.shuffle_draw_pile(rng_b);
-    check(order_of(a) == order_of(b), "Same seed gives the same order");
+    CHECK(order_of(a) == order_of(b), "Same seed gives the same order");
     bool some_seed_differs = false;
     for (unsigned seed = 1; seed <= 10; ++seed) {
-        Deck c = make_starting_deck();
-        std::mt19937 rng_c(seed);
-        c.shuffle_draw_pile(rng_c);
-        if (order_of(c) != order_of(a)) some_seed_differs = true;
+        Deck other = make_starting_deck();
+        std::mt19937 rng_other(seed);
+        other.shuffle_draw_pile(rng_other);
+        if (order_of(other) != order_of(a)) some_seed_differs = true;
     }
-    check(some_seed_differs, "Different seeds give different orders");
-    check(a.total_cards() == 10, "Shuffling keeps 10 cards");
+    CHECK(some_seed_differs, "Different seeds give different orders");
+    CHECK(a.total_cards() == 10, "Shuffling keeps 10 cards");
 
     // A full draw / discard / reshuffle cycle
     std::mt19937 rng(42);
-    Deck d = make_starting_deck();
-    d.shuffle_draw_pile(rng);
-    d.draw(5, rng);
-    check(d.hand().size() == 5 && d.draw_pile().size() == 5 && d.discard_pile().empty(),
+    Deck cycle = make_starting_deck();
+    cycle.shuffle_draw_pile(rng);
+    cycle.draw(5, rng);
+    CHECK(cycle.hand().size() == 5 && cycle.draw_pile().size() == 5 &&
+              cycle.discard_pile().empty(),
           "After drawing 5: hand 5, draw 5, discard 0");
-    d.discard_hand();
-    check(d.hand().empty() && d.discard_pile().size() == 5 && d.draw_pile().size() == 5,
+    cycle.discard_hand();
+    CHECK(cycle.hand().empty() && cycle.discard_pile().size() == 5 &&
+              cycle.draw_pile().size() == 5,
           "After discarding the hand: hand 0, discard 5, draw 5");
-    d.draw(5, rng);
-    check(d.hand().size() == 5 && d.draw_pile().empty() && d.discard_pile().size() == 5,
+    cycle.draw(5, rng);
+    CHECK(cycle.hand().size() == 5 && cycle.draw_pile().empty() &&
+              cycle.discard_pile().size() == 5,
           "Second draw: hand 5, draw 0, discard 5");
-    d.discard_hand();
-    check(d.discard_pile().size() == 10 && d.draw_pile().empty(),
+    cycle.discard_hand();
+    CHECK(cycle.discard_pile().size() == 10 && cycle.draw_pile().empty(),
           "Everything in the discard pile: discard 10, draw 0");
-    d.draw(5, rng);
-    check(d.hand().size() == 5 && d.draw_pile().size() == 5 && d.discard_pile().empty(),
+    cycle.draw(5, rng);
+    CHECK(cycle.hand().size() == 5 && cycle.draw_pile().size() == 5 &&
+              cycle.discard_pile().empty(),
           "Empty draw pile: discard reshuffled, hand 5, draw 5, discard 0");
-    check(d.total_cards() == 10, "Total is still 10 after the cycle");
+    CHECK(cycle.total_cards() == 10, "Total is still 10 after the cycle");
 
     // Reshuffle in the middle of a draw
-    Deck e = make_starting_deck();
-    e.shuffle_draw_pile(rng);
-    e.draw(5, rng);
-    e.discard_hand();
-    e.draw(8, rng);   // 5 from the draw pile, reshuffle, 3 more
-    check(e.hand().size() == 8 && e.draw_pile().size() == 2 && e.discard_pile().empty(),
+    Deck mid = make_starting_deck();
+    mid.shuffle_draw_pile(rng);
+    mid.draw(5, rng);
+    mid.discard_hand();
+    mid.draw(8, rng);  // 5 from the draw pile, reshuffle, 3 more
+    CHECK(mid.hand().size() == 8 && mid.draw_pile().size() == 2 && mid.discard_pile().empty(),
           "Drawing 8 with 5 left: hand 8, draw 2, discard 0");
-    check(e.total_cards() == 10, "Total is 10 after a mid-draw reshuffle");
+    CHECK(mid.total_cards() == 10, "Total is 10 after a mid-draw reshuffle");
 
     // Drawing more than exists
-    Deck f = make_starting_deck();
-    f.shuffle_draw_pile(rng);
-    f.draw(20, rng);
-    check(f.hand().size() == 10 && f.draw_pile().empty() && f.discard_pile().empty(),
+    Deck over = make_starting_deck();
+    over.shuffle_draw_pile(rng);
+    over.draw(20, rng);
+    CHECK(over.hand().size() == 10 && over.draw_pile().empty() && over.discard_pile().empty(),
           "Drawing 20 from 10 cards gives a hand of 10 and no crash");
+}
 
-    std::cout << "\n" << failures << " failure(s)\n";
+void test_rules() {
+    // calculate_damage
+    CHECK(calculate_damage(1, 0, false) == 1, "1 hit, no Strength, not Vulnerable: 1 damage");
+    CHECK(calculate_damage(1, 0, true) == 2, "1 hit vs Vulnerable: 2 damage");
+    CHECK(calculate_damage(1, 1, false) == 2, "1 hit + 1 Strength: 2 damage");
+    CHECK(calculate_damage(1, 1, true) == 4, "Strength first, then Vulnerable: 4 damage");
+    CHECK(calculate_damage(2, 0, true) == 4, "Bash (2 hits) vs Vulnerable: 4 damage");
+    CHECK(calculate_damage(1, -3, false) == 0, "Damage is never negative");
+
+    // take_damage
+    Combatant dummy = make_enemy("Dummy", 12).combatant;
+    dummy.block = 3;
+    take_damage(dummy, 2);
+    CHECK(dummy.block == 1 && dummy.hp == 12, "Block absorbs damage first");
+    take_damage(dummy, 4);
+    CHECK(dummy.block == 0 && dummy.hp == 9, "Leftover damage after Block hits HP");
+    take_damage(dummy, 100);
+    CHECK(dummy.hp == 0, "HP never goes below 0");
+
+    // gain_block / apply_vulnerable caps
+    Combatant capped = make_enemy("Dummy", 12).combatant;
+    capped.block = 8;
+    gain_block(capped, 5);
+    CHECK(capped.block == 10, "Block is capped at 10");
+    capped.vulnerable = 2;
+    apply_vulnerable(capped, 2);
+    CHECK(capped.vulnerable == 3, "Vulnerable is capped at 3");
+
+    // resolve_attack
+    Player attacker = make_warrior();
+    Enemy target = make_enemy("Dummy", 12);
+    attacker.combatant.strength = 1;
+    target.combatant.vulnerable = 2;
+    resolve_attack(attacker.combatant, target.combatant, 1);
+    CHECK(target.combatant.hp == 8, "1 hit + 1 Strength vs Vulnerable deals 4 (12 -> 8)");
+    CHECK(target.combatant.vulnerable == 1, "One Vulnerable token is removed after the attack");
+
+    Player plain = make_warrior();
+
+    Enemy multi = make_enemy("Dummy", 20);
+    multi.combatant.vulnerable = 3;
+    resolve_attack(plain.combatant, multi.combatant, 3);
+    CHECK(multi.combatant.hp == 14, "3 hits vs Vulnerable deal 6 (20 -> 14)");
+    CHECK(multi.combatant.vulnerable == 2, "A 3-hit attack removes only one Vulnerable token");
+
+    Enemy shielded = make_enemy("Dummy", 12);
+    shielded.combatant.block = 3;
+    shielded.combatant.vulnerable = 1;
+    resolve_attack(plain.combatant, shielded.combatant, 1);
+    CHECK(shielded.combatant.block == 1 && shielded.combatant.hp == 12,
+          "Block absorbs the doubled damage (2 of 3 Block used)");
+    CHECK(shielded.combatant.vulnerable == 0,
+          "Vulnerable removed even when Block absorbed everything");
+
+    Enemy normal = make_enemy("Dummy", 12);
+    resolve_attack(plain.combatant, normal.combatant, 1);
+    CHECK(normal.combatant.hp == 11 && normal.combatant.vulnerable == 0,
+          "Attacking a non-Vulnerable target deals normal damage, no token change");
+}
+
+// ============================================================
+// Registry of sections: add a new line here for each new test_* function.
+// ============================================================
+const framework::Section SECTIONS[] = {
+    {"Cards", test_cards},
+    {"Combatants", test_combatants},
+    {"Deck", test_deck},
+    {"Rules", test_rules},
+};
+
+int main(int argc, char** argv) {
+    if (argc > 1 && std::strcmp(argv[1], "--cards") == 0) {
+        dump_cards();
+        return 0;
+    }
+
+    std::vector<framework::Result> results;
+    for (const framework::Section& section : SECTIONS) {
+        results.push_back(framework::run_section(section));
+    }
+
+    const int failures = framework::print_summary(results);
     return failures == 0 ? 0 : 1;
 }

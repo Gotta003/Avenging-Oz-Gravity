@@ -1,16 +1,13 @@
 #pragma once
 #include <string>
-#include <vector>
-
-enum class Status {Strength, Vulnerable};
+#include "game/constants.hpp"
 
 struct Combatant {
-    int hp;
-    int max_hp;
-    int block;
+    int hp=WARRIOR_MAX_HP;
+    int max_hp=WARRIOR_MAX_HP;
+    int block=0;
     int strength=0;
     int vulnerable=0;
-    std::vector<Status> status;
 };
 
 struct Player {
