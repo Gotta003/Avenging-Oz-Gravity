@@ -1,0 +1,52 @@
+//
+// Created by gotta-franco on 12/1/26.
+//
+#include "game/deck.hpp"
+#include <algorithm>
+#include <utility>
+
+Deck::Deck(std::vector<CardInstance> cards) : draw_pile_(std::move(cards)) {
+    //hand_, discard_pile, exhaust_pile_ start empty
+}
+
+void Deck::shuffle_draw_pile(std::mt19937& rng) {
+    std::shuffle(draw_pile_.begin(), draw_pile_.end(), rng);
+}
+
+void Deck::draw(int count, std::mt19937& rng) {
+    for (int i=0; i<count; ++i) {
+        if (draw_pile_.empty()) {
+            draw_pile_=std::move(discard_pile_);
+            discard_pile_.clear();
+            shuffle_draw_pile(rng);
+        }
+        if (draw_pile_.empty()) {
+            return;
+        }
+        CardInstance card=draw_pile_.back();
+        draw_pile_.pop_back();
+        hand_.push_back(card);
+    }
+}
+
+void Deck::discard_hand() {
+    discard_pile_.insert(discard_pile_.end(), hand_.begin(), hand_.end());
+    hand_.clear();
+}
+
+const std::vector<CardInstance>& Deck::draw_pile() const {return draw_pile_;}
+const std::vector<CardInstance>& Deck::hand() const {return hand_;}
+const std::vector<CardInstance>& Deck::discard_pile() const {return discard_pile_;}
+const std::vector<CardInstance>& Deck::exhaust_pile() const {return exhaust_pile_;}
+
+std::size_t Deck::total_cards() const {
+    return draw_pile_.size()+hand_.size()+discard_pile_.size()+exhaust_pile_.size();
+}
+
+Deck make_starting_deck() {
+    std::vector<CardInstance> cards;
+    cards.insert(cards.end(), 5, CardInstance{CardId::Strike});
+    cards.insert(cards.end(), 4, CardInstance{CardId::Defend});
+    cards.insert(cards.end(), 1, CardInstance{CardId::Bash});
+    return Deck(cards);
+}

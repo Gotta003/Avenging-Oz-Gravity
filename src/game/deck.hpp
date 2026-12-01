@@ -1,0 +1,28 @@
+#pragma once
+#include <random>
+#include <vector>
+#include <cstddef>
+#include "game/card.hpp"
+
+class Deck {
+public:
+    explicit Deck(std::vector<CardInstance> cards);
+    void shuffle_draw_pile(std::mt19937& rng);
+    void draw(int count, std::mt19937& rng);
+    void discard_hand();
+
+    //Functions for tests and UI
+    const std::vector<CardInstance>& draw_pile() const;
+    const std::vector<CardInstance>& hand() const;
+    const std::vector<CardInstance>& discard_pile() const;
+    const std::vector<CardInstance>& exhaust_pile() const;
+    std::size_t total_cards() const;
+
+private:
+    std::vector<CardInstance> draw_pile_;
+    std::vector<CardInstance> hand_;
+    std::vector<CardInstance> discard_pile_;
+    std::vector<CardInstance> exhaust_pile_;
+};
+
+Deck make_starting_deck();

@@ -17,6 +17,7 @@ FetchContent_MakeAvailable(raylib)
 add_library(game_core STATIC
 		src/game/card.cpp
 		src/game/combatant.cpp
+		src/game/deck.cpp
 )
 target_include_directories(game_core PUBLIC src)
 
