@@ -19,6 +19,8 @@ add_library(game_core STATIC
 		src/game/combatant.cpp
 		src/game/deck.cpp
 		src/game/rules.cpp
+		src/game/targeting.cpp
+		src/game/effects.cpp
 )
 target_include_directories(game_core PUBLIC src)
 

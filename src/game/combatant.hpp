@@ -1,6 +1,7 @@
 #pragma once
 #include <string>
 #include "game/constants.hpp"
+#include "game/card.hpp"
 
 struct Combatant {
     int hp=WARRIOR_MAX_HP;
@@ -18,7 +19,9 @@ struct Player {
 struct Enemy {
     Combatant combatant;
     std::string name;
+    std::vector<Effect> action;
 };
 
 Player make_warrior();
-Enemy make_enemy(const std::string& name, int hp);
+Enemy make_enemy(const std::string& name, int hp, std::vector<Effect> action={});
+Enemy make_slime();

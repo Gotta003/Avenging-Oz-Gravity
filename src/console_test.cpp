@@ -9,6 +9,8 @@
 #include "game/combatant.hpp"
 #include "game/deck.hpp"
 #include "game/rules.hpp"
+#include "game/targeting.hpp"
+#include "game/effects.hpp"
 
 #include <cstring>
 #include <iomanip>
@@ -122,6 +124,7 @@ const char* name_of(Target t) {
         case Target::AnyPlayer:   return "AnyPlayer";
         case Target::SingleEnemy: return "SingleEnemy";
         case Target::AllEnemies:  return "AllEnemies";
+        case Target::AllPlayers:  return "AllPlayers";
     }
     return "?";
 }
@@ -350,6 +353,123 @@ void test_rules() {
           "Attacking a non-Vulnerable target deals normal damage, no token change");
 }
 
+void test_targeting() {
+    std::vector<Player> players = {make_warrior(), make_warrior()};
+    std::vector<Enemy> enemies = {make_enemy("A", 5), make_enemy("B", 5), make_enemy("C", 5)};
+    Combatant& self = players[0].combatant;
+
+    auto self_targets = resolve_targets(Target::Self, self, players, enemies, -1);
+    CHECK(self_targets.size() == 1 && self_targets[0] == &self, "Self targets the source");
+
+    auto one_enemy = resolve_targets(Target::SingleEnemy, self, players, enemies, 1);
+    CHECK(one_enemy.size() == 1 && one_enemy[0] == &enemies[1].combatant,
+          "SingleEnemy picks the chosen enemy");
+    CHECK(resolve_targets(Target::SingleEnemy, self, players, enemies, 3).empty(),
+          "SingleEnemy with an index too large gives no target");
+    CHECK(resolve_targets(Target::SingleEnemy, self, players, enemies, -1).empty(),
+          "SingleEnemy with a negative index gives no target");
+
+    auto all_enemies = resolve_targets(Target::AllEnemies, self, players, enemies, -1);
+    CHECK(all_enemies.size() == 3 && all_enemies[0] == &enemies[0].combatant &&
+              all_enemies[2] == &enemies[2].combatant,
+          "AllEnemies returns every enemy in order");
+
+    enemies[1].combatant.hp = 0;
+    CHECK(resolve_targets(Target::AllEnemies, self, players, enemies, -1).size() == 2,
+          "AllEnemies skips dead enemies");
+    CHECK(resolve_targets(Target::SingleEnemy, self, players, enemies, 1).empty(),
+          "A dead enemy cannot be chosen");
+
+    auto ally = resolve_targets(Target::AnyPlayer, self, players, enemies, 1);
+    CHECK(ally.size() == 1 && ally[0] == &players[1].combatant,
+          "AnyPlayer picks the chosen player");
+    CHECK(resolve_targets(Target::AnyPlayer, self, players, enemies, 2).empty(),
+          "AnyPlayer with a bad index gives no target");
+
+    CHECK(resolve_targets(Target::AllPlayers, self, players, enemies, -1).size() == 2,
+          "AllPlayers returns both players");
+    players[1].combatant.hp = 0;
+    CHECK(resolve_targets(Target::AllPlayers, self, players, enemies, -1).size() == 1,
+          "AllPlayers skips dead players");
+
+    CHECK(needs_target_choice(Target::SingleEnemy) && needs_target_choice(Target::AnyPlayer),
+          "Single-target kinds need a choice");
+    CHECK(!needs_target_choice(Target::Self) && !needs_target_choice(Target::AllEnemies) &&
+              !needs_target_choice(Target::AllPlayers),
+          "Self and area kinds need no choice");
+}
+
+void test_effects() {
+    std::vector<Player> players = {make_warrior(), make_warrior()};
+    std::vector<Enemy> enemies = {make_enemy("A", 12), make_enemy("B", 12)};
+    Combatant& hero = players[0].combatant;
+    const int hero_hp = hero.hp;
+
+    // apply_effect: one effect on a given list of targets
+    std::vector<Combatant*> one = {&enemies[0].combatant};
+    apply_effect(Effect{EffectKind::Hits, 2, Target::SingleEnemy}, hero, one);
+    CHECK(enemies[0].combatant.hp == 10, "Hits 2 on one target: 12 -> 10");
+
+    hero.strength = 1;
+    enemies[0].combatant.vulnerable = 2;
+    apply_effect(Effect{EffectKind::Hits, 1, Target::SingleEnemy}, hero, one);
+    CHECK(enemies[0].combatant.hp == 6 && enemies[0].combatant.vulnerable == 1,
+          "Hits use Strength and Vulnerable: 4 damage, one token removed");
+    hero.strength = 0;
+
+    std::vector<Combatant*> self_only = {&hero};
+    apply_effect(Effect{EffectKind::GainBlock, 3, Target::Self}, hero, self_only);
+    CHECK(hero.block == 3, "GainBlock 3 on self");
+
+    apply_effect(Effect{EffectKind::ApplyVulnerable, 2, Target::SingleEnemy}, hero, one);
+    CHECK(enemies[0].combatant.vulnerable == 3, "ApplyVulnerable adds tokens (1 + 2)");
+
+    std::vector<Combatant*> none;
+    apply_effect(Effect{EffectKind::Hits, 5, Target::SingleEnemy}, hero, none);
+    CHECK(enemies[0].combatant.hp == 6 && enemies[1].combatant.hp == 12,
+          "An empty target list changes nothing");
+
+    // apply_effects: a whole card, in order, targets resolved per effect
+    Enemy fresh = make_enemy("Fresh", 12);
+    std::vector<Enemy> single = {fresh};
+    const std::vector<Effect>& bash = get_card_def(CardId::Bash).base.effects;
+    apply_effects(bash, hero, players, single, 0);
+    CHECK(single[0].combatant.hp == 10, "Bash: the hits are not doubled by its own Vulnerable");
+    CHECK(single[0].combatant.vulnerable == 1, "Bash: then 2 Vulnerable are applied");
+    const std::vector<Effect>& strike = get_card_def(CardId::Strike).base.effects;
+    apply_effects(strike, hero, players, single, 0);
+    CHECK(single[0].combatant.hp == 8 && single[0].combatant.vulnerable == 0,
+          "Strike after Bash: 2 damage, one token removed");
+
+    std::vector<Enemy> weak = {make_enemy("Weak", 2)};
+    apply_effects(bash, hero, players, weak, 0);
+    CHECK(weak[0].combatant.hp == 0 && weak[0].combatant.vulnerable == 0,
+          "Bash that kills its target does not apply Vulnerable to the dead enemy");
+
+    std::vector<Enemy> pair = {make_enemy("A", 5), make_enemy("B", 5)};
+    pair[1].combatant.vulnerable = 1;
+    apply_effects({Effect{EffectKind::Hits, 1, Target::AllEnemies}}, hero, players, pair, -1);
+    CHECK(pair[0].combatant.hp == 4 && pair[1].combatant.hp == 3 &&
+              pair[0].combatant.vulnerable == 0 && pair[1].combatant.vulnerable == 0,
+          "AllEnemies hit: each enemy takes its own damage and token loss");
+
+    apply_effects(strike, hero, players, pair, 7);
+    CHECK(pair[0].combatant.hp == 4 && pair[1].combatant.hp == 3,
+          "An invalid target index changes nothing");
+
+    // Enemy actions use the same interpreter
+    hero.block = 0;   // earlier checks left some Block on the hero
+    Enemy slime = make_slime();
+    apply_effects(slime.action, slime.combatant, players, enemies, 0);
+    CHECK(players[0].combatant.hp == hero_hp - 2 && players[1].combatant.hp == hero_hp,
+          "Slime action hits the chosen player for 2");
+
+    apply_effects({Effect{EffectKind::Hits, 1, Target::AllPlayers}}, slime.combatant,
+                  players, enemies, -1);
+    CHECK(players[0].combatant.hp == hero_hp - 3 && players[1].combatant.hp == hero_hp - 1,
+          "An AllPlayers enemy attack hits every player");
+}
+
 // ============================================================
 // Registry of sections: add a new line here for each new test_* function.
 // ============================================================
@@ -358,6 +478,8 @@ const framework::Section SECTIONS[] = {
     {"Combatants", test_combatants},
     {"Deck", test_deck},
     {"Rules", test_rules},
+    {"Targeting", test_targeting},
+    {"Effects", test_effects},
 };
 
 int main(int argc, char** argv) {

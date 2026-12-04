@@ -5,7 +5,7 @@
 enum class CardType {Attack, Skill, Power};
 enum class CardId {Strike, Defend, Bash};
 enum class EffectKind {Hits, GainBlock, ApplyVulnerable};
-enum class Target {Self, AnyPlayer, SingleEnemy, AllEnemies};
+enum class Target {Self, AnyPlayer, SingleEnemy, AllEnemies, AllPlayers};
 
 struct Effect {
     EffectKind kind;
