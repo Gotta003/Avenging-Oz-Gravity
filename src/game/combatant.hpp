@@ -1,7 +1,7 @@
 #pragma once
 #include <string>
-#include "game/constants.hpp"
 #include "game/deck.hpp"
+#include "game/constants.hpp"
 
 struct Combatant {
     int hp=WARRIOR_MAX_HP;

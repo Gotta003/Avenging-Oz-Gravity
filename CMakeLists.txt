@@ -23,6 +23,7 @@ add_library(game_core STATIC
 		src/game/effects.cpp
 		src/game/play.cpp
 		src/game/turn.cpp
+		src/game/text.cpp
 )
 target_include_directories(game_core PUBLIC src)
 
@@ -31,4 +32,6 @@ target_link_libraries(game PRIVATE raylib)
 
 add_executable(console_test src/console_test.cpp)
 target_link_libraries(console_test PRIVATE game_core)
+
 add_executable(console_game src/console_game.cpp)
+target_link_libraries(console_game PRIVATE game_core)
