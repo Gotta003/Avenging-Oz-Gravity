@@ -4,6 +4,7 @@
 #include "game/deck.hpp"
 #include <algorithm>
 #include <utility>
+#include <cassert>
 
 Deck::Deck(std::vector<CardInstance> cards) : draw_pile_(std::move(cards)) {
     //hand_, discard_pile, exhaust_pile_ start empty
@@ -49,4 +50,15 @@ Deck make_starting_deck() {
     cards.insert(cards.end(), 4, CardInstance{CardId::Defend});
     cards.insert(cards.end(), 1, CardInstance{CardId::Bash});
     return Deck(cards);
+}
+
+CardInstance Deck::take_from_hand(std::size_t index) {
+    assert(index<hand_.size());
+    CardInstance card=hand_[index];
+    hand_.erase(hand_.begin()+static_cast<std::ptrdiff_t>(index));
+    return card;
+}
+
+void Deck::add_to_discard(const CardInstance& card) {
+    discard_pile_.push_back(card);
 }

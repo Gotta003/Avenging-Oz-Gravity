@@ -1,0 +1,10 @@
+#pragma once
+#include "game/combatant.hpp"
+#include <random>
+#include <vector>
+
+void start_player_turn(Player& player, std::mt19937& rng);
+void end_player_turn(Player& player);
+void enemy_turn(std::vector<Player>& players, std::vector<Enemy>& enemies);
+bool is_won(const std::vector<Enemy>& enemies);
+bool is_lost(const std::vector<Player>& players);

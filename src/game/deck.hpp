@@ -10,6 +10,8 @@ public:
     void shuffle_draw_pile(std::mt19937& rng);
     void draw(int count, std::mt19937& rng);
     void discard_hand();
+    CardInstance take_from_hand(std::size_t index);
+    void add_to_discard(const CardInstance& card);
 
     //Functions for tests and UI
     const std::vector<CardInstance>& draw_pile() const;

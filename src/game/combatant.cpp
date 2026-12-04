@@ -6,7 +6,7 @@
 #include <utility>
 
 Player make_warrior() {
-    return Player{{WARRIOR_MAX_HP, WARRIOR_MAX_HP, 0}, START_ENERGY};
+    return Player{{WARRIOR_MAX_HP, WARRIOR_MAX_HP, 0}, START_ENERGY, make_starting_deck()};
 }
 
 Enemy make_enemy(const std::string& name, int hp, std::vector<Effect> action) {

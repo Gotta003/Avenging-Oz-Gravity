@@ -11,6 +11,8 @@
 #include "game/rules.hpp"
 #include "game/targeting.hpp"
 #include "game/effects.hpp"
+#include "game/play.hpp"
+#include "game/turn.hpp"
 
 #include <cstring>
 #include <iomanip>
@@ -470,6 +472,178 @@ void test_effects() {
           "An AllPlayers enemy attack hits every player");
 }
 
+void test_play() {
+    // --- the two new Deck methods ---
+    Deck pile({CardInstance{CardId::Strike}, CardInstance{CardId::Defend},
+               CardInstance{CardId::Bash}});
+    std::mt19937 pile_rng(1);
+    pile.draw(3, pile_rng);   // draw takes from the back: hand is Bash, Defend, Strike
+    CardInstance taken = pile.take_from_hand(1);
+    CHECK(taken.id == CardId::Defend && pile.hand().size() == 2 &&
+              pile.hand()[0].id == CardId::Bash && pile.hand()[1].id == CardId::Strike,
+          "take_from_hand removes and returns the chosen card");
+    CHECK(pile.total_cards() == 2, "A card taken from the hand is in no pile");
+    pile.add_to_discard(taken);
+    CHECK(pile.discard_pile().size() == 1 && pile.total_cards() == 3,
+          "add_to_discard puts it back in play");
+
+    // --- a player with a known hand ---
+    auto player_with_hand = [](const std::vector<CardId>& ids) {
+        Player p = make_warrior();
+        std::vector<CardInstance> cards;
+        for (auto it = ids.rbegin(); it != ids.rend(); ++it) {
+            cards.push_back(CardInstance{*it});
+        }
+        p.deck = Deck(cards);
+        std::mt19937 rng(1);
+        p.deck.draw(static_cast<int>(ids.size()), rng);   // hand order == ids order
+        return p;
+    };
+
+    std::vector<Player> players;
+    players.push_back(player_with_hand({CardId::Strike, CardId::Defend, CardId::Bash}));
+    std::vector<Enemy> enemies = {make_enemy("A", 12), make_enemy("B", 12)};
+    Player& me = players[0];
+
+    // --- can_play ---
+    CHECK(can_play(me, 0) == PlayResult::Ok, "can_play: Strike with 3 Energy is OK");
+    CHECK(can_play(me, 3) == PlayResult::InvalidCard, "can_play: index too large");
+    CHECK(can_play(me, -1) == PlayResult::InvalidCard, "can_play: negative index");
+    me.energy = 0;
+    CHECK(can_play(me, 0) == PlayResult::NotEnoughEnergy, "can_play: no Energy");
+    me.energy = 3;
+
+    // --- playing cards ---
+    CHECK(play_card(me, players, enemies, 0, 1) == PlayResult::Ok, "Play Strike on enemy B");
+    CHECK(me.energy == 2 && enemies[1].combatant.hp == 11,
+          "Strike: costs 1 Energy, deals 1 damage");
+    CHECK(me.deck.hand().size() == 2 && me.deck.discard_pile().size() == 1 &&
+              me.deck.discard_pile()[0].id == CardId::Strike,
+          "The played Strike moved from the hand to the discard pile");
+    CHECK(me.deck.hand()[0].id == CardId::Defend && me.deck.hand()[1].id == CardId::Bash,
+          "The rest of the hand keeps its order");
+
+    CHECK(play_card(me, players, enemies, 1, 1) == PlayResult::Ok, "Play Bash on enemy B");
+    CHECK(me.energy == 0 && enemies[1].combatant.hp == 9 && enemies[1].combatant.vulnerable == 1,
+          "Bash: costs 2, deals 2, applies 1 Vulnerable");
+
+    CHECK(play_card(me, players, enemies, 0, -1) == PlayResult::NotEnoughEnergy,
+          "Defend with 0 Energy is refused");
+    CHECK(me.energy == 0 && me.combatant.block == 0 && me.deck.hand().size() == 1,
+          "A refused play changes nothing");
+
+    me.energy = 3;
+    CHECK(play_card(me, players, enemies, 0, -1) == PlayResult::Ok,
+          "Defend needs no target (target -1 is fine)");
+    CHECK(me.combatant.block == 1 && me.energy == 2 && me.deck.hand().empty(),
+          "Defend: 1 Block for 1 Energy");
+    CHECK(me.deck.discard_pile().size() == 3 && me.deck.total_cards() == 3,
+          "All three cards ended in the discard pile");
+
+    // --- target errors leave everything untouched ---
+    std::vector<Player> duel;
+    duel.push_back(player_with_hand({CardId::Strike, CardId::Strike}));
+    std::vector<Enemy> foes = {make_enemy("A", 12), make_enemy("B", 12)};
+    Player& hero = duel[0];
+
+    CHECK(play_card(hero, duel, foes, 0, -1) == PlayResult::MissingTarget,
+          "Strike without a target: MissingTarget");
+    CHECK(play_card(hero, duel, foes, 0, 5) == PlayResult::InvalidTarget,
+          "Strike on a nonexistent enemy: InvalidTarget");
+    foes[0].combatant.hp = 0;
+    CHECK(play_card(hero, duel, foes, 0, 0) == PlayResult::InvalidTarget,
+          "Strike on a dead enemy: InvalidTarget");
+    CHECK(hero.energy == 3 && hero.deck.hand().size() == 2 && hero.deck.discard_pile().empty() &&
+              foes[1].combatant.hp == 12,
+          "Refused plays cost no Energy and keep the card in the hand");
+    CHECK(play_card(hero, duel, foes, 0, 1) == PlayResult::Ok, "Strike on the living enemy works");
+}
+
+void test_turn() {
+    std::mt19937 rng(42);
+
+    // --- player turn ---
+    Player hero = make_warrior();
+    hero.deck.shuffle_draw_pile(rng);
+    hero.energy = 0;
+    hero.combatant.block = 5;
+    hero.combatant.strength = 2;
+    hero.combatant.vulnerable = 1;
+    start_player_turn(hero, rng);
+    CHECK(hero.energy == 3, "Start of turn: Energy back to 3");
+    CHECK(hero.combatant.block == 0, "Start of turn: Block back to 0");
+    CHECK(hero.deck.hand().size() == 5 && hero.deck.draw_pile().size() == 5,
+          "Start of turn: draw 5 cards");
+    CHECK(hero.combatant.strength == 2 && hero.combatant.vulnerable == 1,
+          "Start of turn does not remove statuses");
+    end_player_turn(hero);
+    CHECK(hero.deck.hand().empty() && hero.deck.discard_pile().size() == 5,
+          "End of turn: the whole hand is discarded");
+    CHECK(hero.deck.total_cards() == 10, "No card lost over a turn");
+    start_player_turn(hero, rng);
+    start_player_turn(hero, rng);
+    CHECK(hero.deck.total_cards() == 10, "Reshuffle during a turn keeps all 10 cards");
+
+    // --- win / lose ---
+    std::vector<Enemy> foes = {make_slime(), make_slime()};
+    CHECK(!is_won(foes), "Not won while an enemy lives");
+    foes[0].combatant.hp = 0;
+    CHECK(!is_won(foes), "Not won with one enemy left");
+    foes[1].combatant.hp = 0;
+    CHECK(is_won(foes), "Won when every enemy is dead");
+    CHECK(is_won(std::vector<Enemy>{}), "No enemies at all counts as won");
+
+    std::vector<Player> party = {make_warrior(), make_warrior()};
+    CHECK(!is_lost(party), "Not lost while everyone lives");
+    party[1].combatant.hp = 0;
+    CHECK(is_lost(party), "Lost as soon as one player is dead");
+
+    // --- enemy turn ---
+    std::vector<Player> one = {make_warrior()};
+    std::vector<Enemy> slimes = {make_slime()};
+    const int full = one[0].combatant.hp;
+    slimes[0].combatant.block = 3;
+    enemy_turn(one, slimes);
+    CHECK(one[0].combatant.hp == full - 2, "Slime hits for 2");
+    CHECK(slimes[0].combatant.block == 0, "Enemy Block is removed at the start of its turn");
+
+    one[0].combatant.block = 3;
+    enemy_turn(one, slimes);
+    CHECK(one[0].combatant.block == 1 && one[0].combatant.hp == full - 2,
+          "Player Block absorbs the attack (3 -> 1)");
+
+    one[0].combatant.block = 0;
+    one[0].combatant.vulnerable = 1;
+    enemy_turn(one, slimes);
+    CHECK(one[0].combatant.hp == full - 6 && one[0].combatant.vulnerable == 0,
+          "Vulnerable player takes double (4) and loses a token");
+
+    std::vector<Player> solo = {make_warrior()};
+    std::vector<Enemy> pair = {make_slime(), make_slime()};
+    pair[0].combatant.hp = 0;
+    enemy_turn(solo, pair);
+    CHECK(solo[0].combatant.hp == full - 2, "A dead enemy does not act");
+
+    std::vector<Player> duo = {make_warrior(), make_warrior()};
+    std::vector<Enemy> twins = {make_slime(), make_slime()};
+    duo[0].combatant.hp = 2;
+    enemy_turn(duo, twins);
+    CHECK(duo[0].combatant.hp == 0 && duo[1].combatant.hp == full,
+          "The turn stops as soon as a player dies");
+    CHECK(is_lost(duo), "The game is lost after that");
+
+    // --- a whole round: Defend, then the enemy attacks, then the next turn ---
+    std::vector<Player> game = {make_warrior()};
+    std::vector<Enemy> monster = {make_slime()};
+    game[0].deck = Deck({CardInstance{CardId::Defend}, CardInstance{CardId::Strike}});
+    game[0].deck.draw(2, rng);   // hand: Strike, Defend
+    game[0].energy = 3;
+    play_card(game[0], game, monster, 1, -1);                  // Defend: 1 Block
+    enemy_turn(game, monster);                                 // 2 hits, 1 absorbed
+    CHECK(game[0].combatant.hp == full - 1 && game[0].combatant.block == 0,
+          "Block absorbs part of the attack");
+}
+
 // ============================================================
 // Registry of sections: add a new line here for each new test_* function.
 // ============================================================
@@ -480,6 +654,8 @@ const framework::Section SECTIONS[] = {
     {"Rules", test_rules},
     {"Targeting", test_targeting},
     {"Effects", test_effects},
+    {"Plays", test_play},
+    {"Turns", test_turn},
 };
 
 int main(int argc, char** argv) {
