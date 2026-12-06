@@ -1,6 +1,6 @@
 #pragma once
-#include "game/card.hpp"
-#include "game/combatant.hpp"
+#include "game/model/card.hpp"
+#include "game/model/combatant.hpp"
 #include <vector>
 
 bool needs_target_choice(Target kind);

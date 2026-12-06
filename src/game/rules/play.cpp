@@ -1,10 +1,10 @@
 //
 // Created by gotta-franco on 12/4/26.
 //
-#include "game/play.hpp"
-#include "game/card.hpp"
-#include "game/effects.hpp"
-#include "game/targeting.hpp"
+#include "game/rules/play.hpp"
+#include "game/model/card.hpp"
+#include "game/rules/effects.hpp"
+#include "game/rules/targeting.hpp"
 #include <cstddef>
 
 PlayResult can_play(const Player& player, int hand_index) {

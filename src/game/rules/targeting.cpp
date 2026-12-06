@@ -1,7 +1,7 @@
 //
 // Created by gotta-franco on 12/4/26.
 //
-#include "game/targeting.hpp"
+#include "game/rules/targeting.hpp"
 #include <cstddef>
 namespace {
     bool is_alive(const Combatant& c) {

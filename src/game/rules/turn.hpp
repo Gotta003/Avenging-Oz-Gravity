@@ -1,5 +1,5 @@
 #pragma once
-#include "game/combatant.hpp"
+#include "game/model/combatant.hpp"
 #include <random>
 #include <vector>
 

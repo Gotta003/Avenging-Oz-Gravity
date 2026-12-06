@@ -5,14 +5,16 @@
 //
 // The exit code is 0 when every check passes and 1 otherwise.
 
-#include "game/card.hpp"
-#include "game/combatant.hpp"
-#include "game/deck.hpp"
-#include "game/rules.hpp"
-#include "game/targeting.hpp"
-#include "game/effects.hpp"
-#include "game/play.hpp"
-#include "game/turn.hpp"
+#include "game/model/card.hpp"
+#include "game/model/combatant.hpp"
+#include "game/model/deck.hpp"
+#include "game/rules/rules.hpp"
+#include "game/rules/targeting.hpp"
+#include "game/rules/effects.hpp"
+#include "game/rules/play.hpp"
+#include "game/rules/turn.hpp"
+#include "game/loader/csv.hpp"
+#include "game/loader/data_error.hpp"
 
 #include <cstring>
 #include <iomanip>
@@ -20,6 +22,8 @@
 #include <random>
 #include <string>
 #include <vector>
+#include <functional>
+#include <sstream>
 
 // ============================================================
 // Values the tests expect from the rules of the game.
@@ -644,6 +648,91 @@ void test_turn() {
           "Block absorbs part of the attack");
 }
 
+std::string error_of(const std::function<void()>& action) {
+    try {
+        action();
+    } catch (const DataError& e) {
+        return e.what();
+    }
+    return "";
+}
+
+bool contains(const std::string& text, const std::string& part) {
+    return text.find(part) != std::string::npos;
+}
+
+CsvTable table_of(const std::string& text) {
+    std::istringstream in(text);
+    return parse_csv(in, "t.csv");
+}
+
+void test_csv() {
+    // --- basic parsing ---
+    CsvTable t = table_of("id,name,cost\nstrike,Strike,1\ndefend,Defend,1\n");
+    CHECK(t.header == std::vector<std::string>({"id", "name", "cost"}), "Header is read");
+    CHECK(t.rows.size() == 2, "Two data rows");
+    CHECK(t.rows[1].cells == std::vector<std::string>({"defend", "Defend", "1"}),
+          "Cells of the second row");
+    CHECK(t.rows[0].line == 2 && t.rows[1].line == 3, "Rows remember their file line");
+    CHECK(t.source == "t.csv", "The source name is stored");
+
+    // --- delimiter detection ---
+    t = table_of("id;name\nstrike;Strike\n");
+    CHECK(t.header.size() == 2 && t.rows[0].cells[1] == "Strike",
+          "A ';' in the header selects ';' as delimiter");
+    t = table_of("id,name\nstrike,Strike;x\n");
+    CHECK(t.rows[0].cells[1] == "Strike;x", "With a ',' header, ';' is ordinary text");
+
+    // --- cleanups ---
+    t = table_of("\xEF\xBB\xBFid,name\nstrike,Strike\n");
+    CHECK(t.header[0] == "id", "UTF-8 BOM is removed");
+    t = table_of("id,name\r\nstrike,Strike\r\n");
+    CHECK(t.rows[0].cells[1] == "Strike", "CRLF line endings are accepted");
+    t = table_of("id , name\n strike ,  Strike \n");
+    CHECK(t.header[0] == "id" && t.rows[0].cells[0] == "strike" && t.rows[0].cells[1] == "Strike",
+          "Spaces around cells are trimmed");
+
+    // --- blank lines and line numbers ---
+    t = table_of("\n\nid,name\n\nstrike,Strike\n   \ndefend,Defend\n");
+    CHECK(t.rows.size() == 2, "Blank lines are skipped");
+    CHECK(t.rows[0].line == 5 && t.rows[1].line == 7,
+          "Line numbers count the skipped blank lines");
+
+    // --- empty cells ---
+    t = table_of("a,b,c\n1,,\n,2,3\n");
+    CHECK(t.rows[0].cells == std::vector<std::string>({"1", "", ""}),
+          "Trailing empty cells are kept");
+    CHECK(t.rows[1].cells == std::vector<std::string>({"", "2", "3"}), "Leading empty cell kept");
+    t = table_of("a,b\n");
+    CHECK(t.rows.empty(), "A header without rows gives an empty table");
+
+    // --- errors ---
+    std::string e = error_of([] { table_of("a,b,c\n1,2,3\n4,5\n"); });
+    CHECK(contains(e, "t.csv:3:") && contains(e, "expected 3 columns, got 2"),
+          "Short row: error names file, line and counts");
+    e = error_of([] { table_of("a,b\n1,2,3\n"); });
+    CHECK(contains(e, "t.csv:2:") && contains(e, "expected 2 columns, got 3"),
+          "Long row is an error too");
+    e = error_of([] { table_of("a,b,a\n1,2,3\n"); });
+    CHECK(contains(e, "t.csv:1:") && contains(e, "\"a\"") && contains(e, "duplicate"),
+          "Duplicate column name");
+    e = error_of([] { table_of("a,,c\n1,2,3\n"); });
+    CHECK(contains(e, "t.csv:1:") && contains(e, "empty column name"), "Empty column name");
+    e = error_of([] { table_of(""); });
+    CHECK(contains(e, "t.csv:") && contains(e, "empty"), "Empty input is an error");
+    e = error_of([] { table_of("\n  \n"); });
+    CHECK(contains(e, "empty"), "Only blank lines is an error");
+    e = error_of([] { read_csv("no_such_folder/no_such_file.csv"); });
+    CHECK(contains(e, "no_such_file.csv") && contains(e, "cannot open"), "Missing file");
+    e = error_of([] { table_of("a,b\n1,2\n"); });
+    CHECK(e.empty(), "Valid input throws nothing");
+    try {
+        table_of("a,b\n1\n");
+    } catch (const DataError& err) {
+        CHECK(err.line() == 2 && err.file() == "t.csv", "DataError exposes file() and line()");
+    }
+}
+
 // ============================================================
 // Registry of sections: add a new line here for each new test_* function.
 // ============================================================
@@ -656,6 +745,7 @@ const framework::Section SECTIONS[] = {
     {"Effects", test_effects},
     {"Plays", test_play},
     {"Turns", test_turn},
+    {"Csv", test_csv},
 };
 
 int main(int argc, char** argv) {

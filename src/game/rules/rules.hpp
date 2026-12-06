@@ -1,4 +1,4 @@
-#include "game/combatant.hpp"
+#include "game/model/combatant.hpp"
 
 int  calculate_damage(int base_hits, int strength, bool target_vulnerable);
 void take_damage(Combatant& target, int damage);

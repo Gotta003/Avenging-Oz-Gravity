@@ -1,9 +1,9 @@
 //
 // Created by gotta-franco on 12/4/26.
 //
-#include "game/turn.hpp"
-#include "game/constants.hpp"
-#include "game/effects.hpp"
+#include "game/rules/turn.hpp"
+#include "game/model/constants.hpp"
+#include "game/rules/effects.hpp"
 
 namespace {
     int first_living_player(const std::vector<Player>& players) {

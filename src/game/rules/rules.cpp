@@ -1,8 +1,8 @@
 //
 // Created by gotta-franco on 12/1/26.
 //
-#include "game/rules.hpp"
-#include "game/constants.hpp"
+#include "game/rules/rules.hpp"
+#include "game/model/constants.hpp"
 #include <algorithm>
 
 int calculate_damage(int base_hits, int strength, bool target_vulnerable) {

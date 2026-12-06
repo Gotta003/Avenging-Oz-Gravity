@@ -1,7 +1,7 @@
 //
 // Created by gotta-franco on 12/1/26.
 //
-#include "game/deck.hpp"
+#include "game/model/deck.hpp"
 #include <algorithm>
 #include <utility>
 #include <cassert>

@@ -1,9 +1,9 @@
 //
 // Created by gotta-franco on 12/4/26.
 //
-#include "game/effects.hpp"
-#include "game/rules.hpp"
-#include "game/targeting.hpp"
+#include "game/rules/effects.hpp"
+#include "game/rules/rules.hpp"
+#include "game/rules/targeting.hpp"
 
 void apply_effect(const Effect& effect, Combatant& source, const std::vector<Combatant*>& targets) {
     for (Combatant* target: targets) {

@@ -7,14 +7,14 @@
 #include <sstream>
 #include <string>
 #include <vector>
-#include "game/card.hpp"
-#include "game/combatant.hpp"
-#include "game/constants.hpp"
-#include "game/deck.hpp"
-#include "game/play.hpp"
-#include "game/targeting.hpp"
-#include "game/text.hpp"
-#include "game/turn.hpp"
+#include "game/model/card.hpp"
+#include "game/model/combatant.hpp"
+#include "game/model/constants.hpp"
+#include "game/model/deck.hpp"
+#include "game/rules/play.hpp"
+#include "game/rules/targeting.hpp"
+#include "game/view/text.hpp"
+#include "game/rules/turn.hpp"
 
 namespace {
     void print_hand(const Player& player) {

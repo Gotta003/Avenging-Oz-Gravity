@@ -1,8 +1,8 @@
 //
 // Created by gotta-franco on 11/30/26.
 //
-#include "game/combatant.hpp"
-#include "game/constants.hpp"
+#include "game/model/combatant.hpp"
+#include "game/model/constants.hpp"
 #include <utility>
 
 Player make_warrior() {

@@ -1,5 +1,5 @@
 #pragma once
-#include "game/card.hpp"
+#include "game/model/card.hpp"
 #include <string>
 #include <vector>
 

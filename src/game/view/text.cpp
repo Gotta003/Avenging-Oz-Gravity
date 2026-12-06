@@ -1,7 +1,7 @@
 //
 // Created by gotta-franco on 12/4/26.
 //
-#include "game/text.hpp"
+#include "game/view/text.hpp"
 
 const char* text_of(CardType type) {
     switch (type) {

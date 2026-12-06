@@ -2,7 +2,7 @@
 #include <random>
 #include <vector>
 #include <cstddef>
-#include "game/card.hpp"
+#include "game/model/card.hpp"
 
 class Deck {
 public:

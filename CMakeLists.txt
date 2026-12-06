@@ -15,15 +15,16 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(raylib)
 
 add_library(game_core STATIC
-		src/game/card.cpp
-		src/game/combatant.cpp
-		src/game/deck.cpp
-		src/game/rules.cpp
-		src/game/targeting.cpp
-		src/game/effects.cpp
-		src/game/play.cpp
-		src/game/turn.cpp
-		src/game/text.cpp
+		src/game/model/card.cpp
+		src/game/model/combatant.cpp
+		src/game/model/deck.cpp
+		src/game/rules/rules.cpp
+		src/game/rules/targeting.cpp
+		src/game/rules/effects.cpp
+		src/game/rules/play.cpp
+		src/game/rules/turn.cpp
+		src/game/view/text.cpp
+		src/game/loader/csv.cpp
 )
 target_include_directories(game_core PUBLIC src)
 

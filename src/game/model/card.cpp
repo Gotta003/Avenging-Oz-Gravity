@@ -1,7 +1,7 @@
 //
 // Created by gotta-franco on 11/30/26.
 //
-#include "game/card.hpp"
+#include "game/model/card.hpp"
 #include <vector>
 #include <cassert>
 
