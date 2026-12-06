@@ -1,0 +1,63 @@
+id,name,type,rarity,cost,play_condition,effects,after_play,keywords,upgraded_cost,upgraded_effects,upgraded_after_play,notes,owner,locks
+strike,Strike,Attack,starter,1,,Hits:1,,,1,Hits:2,,,warrior,
+defend,Defend,Skill,starter,1,,GainBlock:1,,,1,GainBlock:2:AnyPlayer,,,warrior,
+bash,Bash,Attack,starter,2,,Hits:2|ApplyVulnerable:1,,,2,Hits:4|ApplyVulnerable:1,,,warrior,
+anger,Anger,Attack,common,0,,Hits:1,draw_top,,0,Hits:2,,,warrior,
+impervious,Impervious,Skill,rare,2,,GainBlock:6,exhaust,,,GainBlock:8,,,warrior,
+battle_trance,Battle Trance,Skill,uncommon,0,,Draw:3|BlockDraw,,,0,Draw:4|BlockDraw,,,warrior,
+barricade,Barricade,Power,rare,2,,RetainBlock|MaxBlock:20,,,1,,,,warrior,3
+berserk,Berserk,Power,rare,1,,OnExhaust>Damage:1:AnyRow,,,1,OnExhaust>Damage:2:AnyRow,,,warrior,
+daze,Daze,Status,status,,,,,Unplayable|Ethereal|Vanish,,,,created by enemies,status,
+blood_for_blood,Blood for Blood,Attack,uncommon,3,,IfLostHP>Cost:1|Hits:4,,,,IfLostHP>Cost:0|Hits:4,,,warrior,
+bludgeon,Bludgeon,Attack,rare,3,,Hits:7,,,,Hits:10,,,warrior,
+body_slam,Body Slam,Attack,common,1,,Hits:Block,,,0,,,,warrior,
+burning_pact,Burning Pact,Skill,uncommon,1,,Exhaust:1|Draw:2,,,,Exhaust:1|Draw:3,,,warrior,
+carnage,Carnage,Attack,uncommon,2,,Hits:4,,Ethereal,,Hits:6,,,warrior,
+clash,Clash,Attack,uncommon,0,all_attack_hand,Hits:3,,,,Hits:4,,,warrior,
+cleave,Cleave,Attack,common,1,,Hits:2:AnyRow,,,,Hits:3:AnyRow,,,warrior,
+clothesline,Clothesline,Attack,common,2,,Hits:3|ApplyWeak:1,,,,Hits:4|ApplyWeak:1,,,warrior,
+combust,Combust,Power,uncommon,1,,EndOfTurn>Damage:1:AnyRow,,,,EndOfTurn>Damage:2:AnyRow,,,warrior,
+corruption,Corruption,Power,rare,3,,Modify:Skill:cost:0|Modify:Skill:after_play:exhaust,,,2,,,,warrior,2
+dark_embrace,Dark Embrace,Power,uncommon,2,,OnExhaust>Draw:1,,,1,,,,warrior,3
+demon_form,Demon Form,Power,rare,3,,StartOfTurn>GainStrength:1,,,2,,,,warrior,
+disarm,Disarm,Skill,uncommon,1,,ApplyWeak:2,exhaust,,,ApplyWeak:3,,,warrior,
+double_tap,Double Tap,Skill,rare,1,,AttackReplay,,,0,,,,warrior,
+entrench,Entrench,Skill,uncommon,1,,DoubleBlock,exhaust,,,,discard,,warrior,2
+evolve,Evolve,Power,uncommon,1,,OnStatusDraw>Draw:1,,,0,,,,warrior,1
+exhume,Exhume,Skill,rare,1,,PickFromExhaust,exhaust,,0,,,,warrior,
+feed,Feed,Attack,rare,1,,Hits:3|IfKill>GainStrength:1,exhaust,,,Hits:3|IfKill>GainStrength:2,,,warrior,
+feel_no_pain,Feel No Pain,Power,uncommon,1,,OnExhaust>GainBlock:1,,,0,,,,warrior,
+fiend_fire,Fiend Fire,Attack,rare,2,,ExhaustHand|ExhaustedxHits:1,exhaust,,,ExhaustHand|ExhaustedxHits:2,,,warrior,
+fire_breathing,Fire Breathing,Power,uncommon,1,,OnStatusDraw>Damage:2:AnyRow|OnCurseDraw>Damage:2:AnyRow,,,,OnStatusDraw>Damage:3:AnyRow|OnCurseDraw>Damage:3:AnyRow,,,warrior,
+flame_barrier,Flame Barrier,Skill,uncommon,2,,GainBlock:3|Damage:ForEachHit:Attackers,,,,GainBlock:4|Damage:ForEachHit:Attackers,,,warrior,
+flex,Flex,Skill,common,0,,GainStrength:1|EndOfTurn>LoseStrength:1,exhaust,,,,discard,,warrior,
+ghostly_armor,Ghostly Armor,Skill,uncommon,1,,GainBlock:2:AnyPlayer,,Ethereal,,GainBlock:3:AnyPlayer,,,warrior,
+havoc,Havoc,Skill,common,1,,DrawPlayNoCost,exhaust,,0,,,exhaust unless it’s a power,warrior,2
+headbutt,Headbutt,Attack,uncommon,1,,Hits:2|PickFromDiscardToTop,,,,Hits:3|PickFromDiscardToTop,,,warrior,
+heavy_blade,Heavy Blade,Attack,common,2,,Hits:3+3xStrength,,,,Hits:3+5xStrength,,+ damage of strength is instead of the +1 of strength,warrior,
+immolate,Immolate,Attack,rare,2,,Hits:5:AnyRow|Daze:2,,,,Hits:7:AnyRow|Daze:2,,,warrior,1
+inflame,Inflame,Power,uncommon,2,,GainStrength:1,,,1,,,,warrior,
+iron_wave,Iron Wave,Attack,common,1,,Hits:1|GainBlock:1,,,,Hits:2|GainBlock:1#Hits:1|GainBlock:2,,,warrior,
+juggernaut,Juggernaut,Power,rare,2,,OnBlockGain>Damage:1,,,,OnBlockGain>Damage:2,,,warrior,
+limit_break,Limit Break,Skill,rare,1,,DoubleStrength,exhaust,,,,discard,,warrior,
+metallicize,Metallicize,Power,uncommon,1,,EndOfTurn>GainBlock:1,,,0,,,,warrior,
+offering,Offering,Skill,rare,0,,LoseHP:1|GainEnergy:2|Draw:3,exhaust,,,LoseHP:1|GainEnergy:2|Draw:5,,,warrior,
+perfect_strike,Perfect Strike,Attack,uncommon,2,,Hits:3+1xStrikeInHand,,,,Hits:3+2xStrikeInHand,,,warrior,
+pommel_strike,Pommel Strike,Attack,common,1,,Hits:2|Draw:1,,,,Hits:2|Draw:2,,,warrior,
+power_through,Power Through,Skill,uncommon,1,,GainBlock:3:AnyPlayer|Daze:1,,,,GainBlock:4:AnyPlayer|Daze:1,,,warrior,1
+rage,Rage,Skill,uncommon,1,,GainBlock:1xAttackInHand,,,0,,,,warrior,
+rampage,Rampage,Attack,uncommon,1,,Hits:ExhaustPile,,,,Exhaust:1|Hits:ExhaustPile,,,warrior,2
+rupture,Rupture,Skill,uncommon,1,,GainStrength:1|LoseHP:1,,,0,,,,warrior,
+second_wind,Second Wind,Skill,uncommon,1,,ExhaustHand:NonAttack|GainBlock:1xExhausted,,,,ExhaustHand:NonAttack|GainBlock:2xExhausted,,,warrior,3
+seeing_red,Seeing Red,Skill,common,1,,GainEnergy:2,exhaust,,0,,,,warrior,
+sentinel,Sentinel,Skill,uncommon,1,,GainBlock:2:AnyPlayer|OnExhaust>GainEnergy:2,,,,GainBlock:3:AnyPlayer|OnExhaust>GainEnergy:3,,,warrior,
+sever_soul,Sever Soul,Attack,uncommon,2,,Hits:3|Exhaust:1,,,,Hits:4|Exhaust:1#Hits:4|Exhaust:2,,,warrior,
+shockwave,Shockwave,Skill,uncommon,2,,ApplyVulnerable:1:AnyRow|ApplyWeak:1:AnyRow,exhaust,,,ApplyVulnerable:1:AnyRow|ApplyWeak:2:AnyRow,,,warrior,
+shrug_it_off,Shrug It Off,Skill,common,1,,GainBlock:2|Draw:1,,,,GainBlock:3|Draw:1,,,warrior,
+spot_weakness,Spot Weakness,Skill,uncommon,1,,Dice123>GainStrength:1:AnyPlayer,,,,Dice1234>GainStrength:1:AnyPlayer,,,warrior,
+true_grit,True Grit,Skill,common,1,,GainBlock:1:AnyPlayer|Exhaust:1,,,,GainBlock:2:AnyPlayer|Exhaust:1,,,warrior,
+twin_strike,Twin Strike,Attack,common,1,,Hits:1|Hits:1,,,,Hits:2|Hits:2,,,warrior,
+uppercut,Uppercut,Attack,rare,2,,Hits:3|ApplyVulnerable:1|ApplyWeak:1,,,,Hits:3|ApplyVulnerable:2|ApplyWeak:1,,,warrior,
+warcry,Warcry,Skill,common,0,,Draw:2|FromHandToTop:1,exhaust,,,Draw:3|FromHandToTop:1,,,warrior,
+whirlwind,Whirlwind,Attack,uncommon,X,,XxHits:1:AnyRow,,,,X+1xHits:1:AnyRow,,,warrior,
+wild_strike,Wild Strike,Attack,common,1,,Hits:3|Daze:1,,,,Hits:4|Daze:1,,,warrior,
