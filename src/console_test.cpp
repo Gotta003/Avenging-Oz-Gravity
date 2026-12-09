@@ -30,7 +30,9 @@
 #include "game/loader/effect_list.hpp"
 #include "game/loader/row_reader.hpp"
 #include "game/loader/card_loader.hpp"
+#include "game/loader/enemy_loader.hpp"
 #include "game/model/card_data.hpp"
+#include "game/model/enemy_data.hpp"
 
 // ============================================================
 // Values the tests expect from the rules of the game.
@@ -1153,6 +1155,212 @@ void test_card_loader() {
 }
 
 // ============================================================
+// Step 5: enemies loader (loader/enemy_loader.hpp, model/enemy_data.hpp).
+// Needs at the top of console_test.cpp:
+//   #include "game/loader/enemy_loader.hpp"
+// and in SECTIONS (after "Card loader"):
+//   {"Enemy loader", test_enemy_loader},
+// Uses error_of, contains, table_of from the earlier sections.
+// ============================================================
+
+namespace enemy_csv {
+
+const char* HEADER = "id,name,type,act,base,ascension,mode,hp,behavior,intents,passive_name,passives,recruits,rewards,dice,notes\n";
+
+// A base enemy row; the columns after `intents` are optional.
+std::string row(const std::string& id, const std::string& behavior, const std::string& intents,
+                const std::string& type = "enemy", const std::string& act = "1", const std::string& hp = "10",
+                const std::string& passive_name = "", const std::string& passives = "",
+                const std::string& recruits = "", const std::string& dice = "", const std::string& mode = "") {
+    return id + "," + id + "," + type + "," + act + ",,0," + mode + "," + hp + "," + behavior + "," + intents + "," + passive_name +
+           "," + passives + "," + recruits + ",Coin:1|CardChoice:1," + dice + ",\n";
+}
+
+// A second (mode) row of an enemy.
+std::string mode_row(const std::string& id, const std::string& mode, const std::string& intents,
+                     const std::string& passive_name = "", const std::string& passives = "") {
+    return id + ",,,,,," + mode + ",,," + intents + "," + passive_name + "," + passives + ",,,,\n";
+}
+
+std::vector<EnemyData> load(const std::string& rows) {
+    return load_enemies(table_of(std::string(HEADER) + rows));
+}
+
+std::string error(const std::string& rows) {
+    return error_of([&] { load(rows); });
+}
+
+}  // namespace enemy_csv
+
+void test_enemy_loader() {
+    using namespace enemy_csv;
+
+    // --- single ---
+    std::vector<EnemyData> list = load(row("cultist", "single", "Hits:1/GainStrength:1", "enemy", "start", "9"));
+    CHECK(list.size() == 1 && list[0].id == "cultist" && list[0].type == EnemyType::Enemy && list[0].act == 0, "id, type, act start");
+    CHECK(list[0].hp == std::vector<int>({9}) && list[0].behavior == Behavior::Single, "hp and behavior");
+    CHECK(list[0].modes.size() == 1 && list[0].modes[0].layouts.size() == 1 &&
+              list[0].modes[0].layouts[0].size() == 1 && list[0].modes[0].layouts[0][0].effects.size() == 2,
+          "one intent with two effects");
+    CHECK(list[0].rewards.size() == 2 && list[0].rewards[0].kind == RewardKind::Coin && list[0].rewards[1].kind == RewardKind::CardChoice,
+          "rewards");
+    CHECK(list[0].line == 2, "line of the first row");
+
+    // --- roll variants ---
+    list = load(row("louse", "roll", "GainStrength:1|Hits:2|Hits:2/ApplyWeak:1"));
+    CHECK(list[0].modes[0].layouts[0].size() == 3, "roll with 3 intents");
+    list = load(row("sentry", "roll", "AddToDrawTop:daze:1|Hits:3"));
+    CHECK(list[0].modes[0].layouts[0].size() == 2, "roll with 2 intents");
+    list = load(row("slime", "roll_shuffle", "Hits:1|Hits:2|Hits:3"));
+    CHECK(list[0].behavior == Behavior::RollShuffle, "roll_shuffle");
+    list = load(row("host", "single", "Hits:1", "enemy", "1", "10", "", "", "louse_r") +
+                row("louse_r", "roll_pick", "Hits:1|ApplyWeak:1|Hits:2#Hits:2|Hits:1|ApplyWeak:1", "recruiter", ""));
+    CHECK(list[1].modes[0].layouts.size() == 2 && list[1].modes[0].layouts[1].size() == 3, "roll_pick has two layouts of 3");
+    CHECK(list[1].act == -1, "recruiter without act");
+
+    // --- flags ---
+    list = load(row("fungi", "roll", "Hits:2|Area/Hits:1/GainStrength:1|Hits:1/ActLast"));
+    const auto& layout = list[0].modes[0].layouts[0];
+    CHECK(!layout[0].area && layout[1].area && layout[1].effects.size() == 2 && layout[2].act_last, "Area and ActLast become flags");
+
+    // --- cycle ---
+    list = load(row("nob", "cycle", "GainAbility:Enraged|Area/Hits:3>2", "elite", "1", "14|28|42|56", "Enraged", "OnSkillPlay>Damage:1"));
+    const EnemyMode& cycle = list[0].modes[0];
+    CHECK(cycle.steps.size() == 2 && cycle.steps[0].jump_step == 0 && cycle.steps[1].jump_step == 2 && cycle.steps[1].intent.area,
+          "cycle steps and jump");
+    CHECK(list[0].hp == std::vector<int>({14, 28, 42, 56}) && list[0].type == EnemyType::Elite, "four HP values");
+    CHECK(cycle.passive_name == "Enraged" && cycle.passives.size() == 1 && cycle.passives[0][0].prefix == Prefix::OnSkillPlay,
+          "passive with its event");
+
+    // --- modes (the Guardian) ---
+    const std::string guardian_first = row("guardian", "cycle", "Hits:2|Area/Hits:6>DefensiveMode", "boss", "1", "40|80|120|160",
+                                           "Mode Shift", "NoBlockAtStartTurn>EndTurn/SetMode:DefensiveMode", "", "1|2|3|4|5|6", "AttackMode");
+    const std::string guardian_second = mode_row("guardian", "DefensiveMode", "Area/Hits:2|Area/Hits:4>AttackMode", "Sharp Hide", "OnAttackPlay>Damage:1");
+    list = load(guardian_first + guardian_second);
+    CHECK(list.size() == 1 && list[0].modes.size() == 2, "two rows are one enemy with two modes");
+    CHECK(list[0].modes[0].name == "AttackMode" && list[0].modes[1].name == "DefensiveMode" && list[0].modes[1].line == 3, "mode names and lines");
+    CHECK(list[0].modes[0].steps[1].jump_mode == "DefensiveMode" && list[0].modes[1].steps[1].jump_mode == "AttackMode", "jumps between modes");
+    CHECK(list[0].modes[1].passive_name == "Sharp Hide" && list[0].modes[0].passives[0][1].kind == EffectKind::SetMode, "passives per mode");
+    CHECK(list[0].dice.size() == 6, "dice on the first row");
+
+    // --- recruits, ascension rows ---
+    list = load(row("slime_boss", "single", "Hits:1", "boss", "1", "10", "", "", "Area/a_r|b_r", "1|2|3|4|5|6") +
+                row("a_r", "single", "Hits:1", "recruiter", "") + row("b_r", "single", "Hits:1", "recruiter", ""));
+    CHECK(list[0].recruits_area && list[0].recruits == std::vector<std::string>({"a_r", "b_r"}), "Area/ recruits");
+    list = load(row("jaw", "single", "Hits:1") +
+                "jaw_asc7,Jaw,enemy,1,jaw,7,,8,single,Hits:2,,,,Coin:1,,\n");
+    CHECK(list[1].base == "jaw" && list[1].ascension == 7, "ascension row");
+
+    // --- behavior and intent errors ---
+    std::string e = error(row("a", "single", "Hits:1|Hits:2"));
+    CHECK(contains(e, "t.csv:2:") && contains(e, "column \"intents\"") && contains(e, "exactly 1 intent"), "single with 2 intents");
+    e = error(row("a", "roll", "Hits:1"));
+    CHECK(contains(e, "2 or 3 intents"), "roll with 1 intent");
+    e = error(row("a", "roll_shuffle", "Hits:1|Hits:2"));
+    CHECK(contains(e, "needs 3 intents"), "roll_shuffle with 2");
+    e = error(row("a", "roll_pick", "Hits:1|Hits:2|Hits:3"));
+    CHECK(contains(e, "at least two layouts"), "roll_pick with one layout");
+    e = error(row("a", "roll_pick", "Hits:1|Hits:2#Hits:1|Hits:2|Hits:3"));
+    CHECK(contains(e, "layout needs 3 intents"), "roll_pick layout with 2");
+    e = error(row("a", "fly", "Hits:1"));
+    CHECK(contains(e, "column \"behavior\"") && contains(e, "unknown behavior"), "unknown behavior");
+    e = error(row("a", "cycle", "Hits:1|Hits:2>5"));
+    CHECK(contains(e, "jumps to step 5"), "jump past the last step");
+    e = error(row("a", "single", "Hits:1/Area"));
+    CHECK(contains(e, "must be the first"), "Area not first");
+    e = error(row("a", "single", "Hit:1"));
+    CHECK(contains(e, "unknown effect kind"), "effect error in intents");
+    e = error(row("a", "single", ""));
+    CHECK(contains(e, "column \"intents\"") && contains(e, "must not be empty"), "empty intents");
+
+    // --- passives ---
+    e = error(row("a", "single", "Hits:1", "enemy", "1", "10", "Spikes", "Damage:1"));
+    CHECK(contains(e, "column \"passives\"") && contains(e, "Event>Effect"), "passive without event");
+    e = error(row("a", "single", "Hits:1", "enemy", "1", "10", "", "OnDeath>Damage:1"));
+    CHECK(contains(e, "go together"), "passive without name");
+    e = error(row("a", "single", "GainAbility:Rage"));
+    CHECK(contains(e, "no passive is called \"Rage\""), "GainAbility of a missing passive");
+
+    // --- columns of one row ---
+    e = error(row("A B", "single", "Hits:1"));
+    CHECK(contains(e, "column \"id\"") && contains(e, "bad id"), "bad id");
+    e = error(row("a", "single", "Hits:1", "monster"));
+    CHECK(contains(e, "column \"type\"") && contains(e, "unknown enemy type"), "unknown type");
+    e = error(row("a", "single", "Hits:1", "enemy", ""));
+    CHECK(contains(e, "column \"act\"") && contains(e, "must not be empty"), "enemy without act");
+    e = error(row("a", "single", "Hits:1", "recruiter", "1"));
+    CHECK(contains(e, "column \"act\"") && contains(e, "recruiter has no act"), "recruiter with act");
+    e = error(row("a", "single", "Hits:1", "enemy", "1", "0"));
+    CHECK(contains(e, "column \"hp\"") && contains(e, "at least 1"), "HP 0");
+    e = error(row("a", "single", "Hits:1", "enemy", "1", "5|6"));
+    CHECK(contains(e, "column \"hp\"") && contains(e, "one number or four"), "two HP values");
+    e = error(row("a", "single", "Hits:1", "enemy", "1", "10", "", "", "", "3"));
+    CHECK(contains(e, "column \"dice\"") && contains(e, "only bosses"), "dice on a normal enemy");
+    e = error(row("a", "single", "Hits:1", "boss", "1", "10"));
+    CHECK(contains(e, "column \"dice\"") && contains(e, "needs its die faces"), "boss without dice");
+    e = error(row("a", "single", "Hits:1", "boss", "1", "10", "", "", "", "7"));
+    CHECK(contains(e, "die face is 1-6"), "die face 7");
+    e = error("a,A,enemy,1,,0,,10,single,Hits:1,,,,Gold:1,,\n");
+    CHECK(contains(e, "column \"rewards\"") && contains(e, "unknown reward"), "unknown reward");
+    e = error("a,A,enemy,1,,0,,10,single,Hits:1,,,,Coin,,\n");
+    CHECK(contains(e, "needs an amount"), "reward without amount");
+    e = error("a,A,enemy,1,x,0,,10,single,Hits:1,,,,Coin:1,,\n");
+    CHECK(contains(e, "column \"base\"") && contains(e, "has no base"), "base on an ascension 0 row");
+    e = error("a_asc7,A,enemy,1,,7,,10,single,Hits:1,,,,Coin:1,,\n");
+    CHECK(contains(e, "column \"base\"") && contains(e, "needs the id"), "ascension row without base");
+    e = error(row("a", "single", "Hits:1") + "b_asc7,B,enemy,1,a,7,,10,single,Hits:1,,,,Coin:1,,\n");
+    CHECK(contains(e, "column \"id\"") && contains(e, "a_asc7"), "ascension id must be <base>_asc<n>");
+    e = error("a_asc7,A,enemy,1,a,7,,10,single,Hits:1,,,,Coin:1,,\n");
+    CHECK(contains(e, "column \"base\"") && contains(e, "unknown base enemy"), "unknown base");
+
+    // --- several rows ---
+    e = error(row("a", "single", "Hits:1") + row("b", "single", "Hits:1") + row("a", "single", "Hits:1"));
+    CHECK(contains(e, "t.csv:4:") && contains(e, "next to each other") && contains(e, "line 2"), "rows of one enemy are consecutive");
+    e = error(row("a", "cycle", "Hits:1", "enemy", "1", "10", "", "", "", "", "AttackMode") + mode_row("a", "AttackMode", "Hits:2"));
+    CHECK(contains(e, "duplicate mode"), "duplicate mode");
+    e = error(row("a", "cycle", "Hits:1", "enemy", "1", "10", "", "", "", "", "AttackMode") + mode_row("a", "", "Hits:2"));
+    CHECK(contains(e, "needs a mode"), "second row without mode");
+    e = error(row("a", "cycle", "Hits:1") + mode_row("a", "Other", "Hits:2"));
+    CHECK(contains(e, "first row needs a mode"), "first row without mode");
+    e = error(row("a", "single", "Hits:1", "enemy", "1", "10", "", "", "", "", "Mode"));
+    CHECK(contains(e, "only a cycle enemy can have modes"), "mode on a single enemy");
+    e = error(row("a", "cycle", "Hits:1", "enemy", "1", "10", "", "", "", "", "AttackMode") + "a,x,,,,,Other,,,Hits:1,,,,,,\n");
+    CHECK(contains(e, "column \"name\"") && contains(e, "only the first row"), "mode rows leave the enemy columns empty");
+
+    // --- references between enemies ---
+    e = error(row("a", "single", "Hits:1", "enemy", "1", "10", "", "", "ghost_r"));
+    CHECK(contains(e, "column \"recruits\"") && contains(e, "unknown enemy \"ghost_r\""), "recruit of a missing enemy");
+    e = error(row("a", "single", "Summon:ghost_r"));
+    CHECK(contains(e, "Summon of unknown enemy"), "Summon of a missing enemy");
+    e = error(row("a", "single", "GainStrength:1:Enemy=ghost_r"));
+    CHECK(contains(e, "Enemy= refers to unknown enemy"), "Enemy= of a missing enemy");
+    e = error(row("a", "cycle", "SetMode:Nowhere"));
+    CHECK(contains(e, "SetMode of unknown mode"), "SetMode of a missing mode");
+    e = error(row("a", "single", "Recruit"));
+    CHECK(contains(e, "recruits column is empty"), "Recruit without recruits");
+    e = error(row("a", "single", "Hits:1") + row("orphan_r", "single", "Hits:1", "recruiter", ""));
+    CHECK(contains(e, "t.csv:3:") && contains(e, "never recruited"), "recruiter nobody uses");
+    CHECK(error(row("a", "single", "Summon:s_r") + row("s_r", "single", "Hits:1", "recruiter", "")).empty(), "a summoned recruiter is used");
+
+    // --- bosses and dice ---
+    e = error(row("b1", "single", "Hits:1", "boss", "1", "10", "", "", "", "1|2") + row("b2", "single", "Hits:1", "boss", "1", "10", "", "", "", "2|3|4|5|6"));
+    CHECK(contains(e, "t.csv:3:") && contains(e, "die face 2 is already used"), "overlapping dice");
+    e = error(row("b1", "single", "Hits:1", "boss", "1", "10", "", "", "", "1|2|3") + row("b2", "single", "Hits:1", "boss", "1", "10", "", "", "", "4|5"));
+    CHECK(contains(e, "cover 5 of the 6 die faces"), "dice that do not cover 1-6");
+    CHECK(error(row("b1", "single", "Hits:1", "boss", "1", "10", "", "", "", "1|2|3") + row("b2", "single", "Hits:1", "boss", "1", "10", "", "", "", "4|5|6")).empty(),
+          "bosses covering 1-6");
+
+    // --- cards used by enemies ---
+    list = load(row("a", "single", "AddToDrawTop:daze:1/AddToDiscardTop:fire:2"));
+    std::vector<CardData> cards = card_csv::load(card_csv::row("daze", "Status", "", "", "", "Unplayable"));
+    e = error_of([&] { check_enemy_cards(list, cards, "enemies.csv"); });
+    CHECK(contains(e, "enemies.csv:2:") && contains(e, "column \"intents\"") && contains(e, "unknown card \"fire\""), "an enemy adds a card that does not exist");
+    cards = card_csv::load(card_csv::row("daze", "Status", "", "", "", "Unplayable") + card_csv::row("fire", "Status", "", "", "", "Unplayable"));
+    e = error_of([&] { check_enemy_cards(list, cards, "enemies.csv"); });
+    CHECK(e.empty(), "all cards exist");
+}
+
+// ============================================================
 // Registry of sections: add a new line here for each new test_* function.
 // ============================================================
 const framework::Section SECTIONS[] = {
@@ -1169,6 +1377,7 @@ const framework::Section SECTIONS[] = {
     {"Effect list", test_effect_list},
     {"Row reader", test_row_reader},
     {"Card Loader", test_card_loader},
+    {"Enemies Loader", test_enemy_loader},
 };
 
 int main(int argc, char** argv) {

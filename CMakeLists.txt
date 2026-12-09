@@ -29,6 +29,7 @@ add_library(game_core STATIC
 		src/game/loader/row_reader.cpp
 		src/game/loader/effect_list.cpp
 		src/game/loader/card_loader.cpp
+        src/game/loader/enemy_loader.cpp
 )
 target_include_directories(game_core PUBLIC src)
 

@@ -61,3 +61,5 @@ uppercut,Uppercut,Attack,rare,2,,Hits:3|ApplyVulnerable:1|ApplyWeak:1,,,,Hits:3|
 warcry,Warcry,Skill,common,0,,Draw:2|FromHandToTop:1,exhaust,,,Draw:3|FromHandToTop:1,,,warrior,
 whirlwind,Whirlwind,Attack,uncommon,X,,XxHits:1:AnyRow,,,,X+1xHits:1:AnyRow,,,warrior,
 wild_strike,Wild Strike,Attack,common,1,,Hits:3|Daze:1,,,,Hits:4|Daze:1,,,warrior,
+fire,Fire,Status,status,,,,,Unplayable|Ethereal|Vanish,,,,created by enemies,status,
+status,Status,Status,status,,,,,Unplayable|Ethereal|Vanish,,,,created by enemies,status,

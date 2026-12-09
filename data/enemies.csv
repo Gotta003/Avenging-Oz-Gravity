@@ -1,0 +1,49 @@
+id,name,type,act,base,ascension,mode,hp,behavior,intents,passive_name,passives,recruits,rewards,dice,notes
+cultist_start,Cultist,enemy,start,,0,,9,single,Hits:1/GainStrength:1,,,,Coin:1|CardChoice:1,,
+small_slime_start,Small Slime,enemy,start,,0,,3,single,Hits:1,,,acid_slime_r,Potion:1|CardChoice:1,,
+acid_slime_r,Acid Slime,recruiter,,,0,,5,roll_shuffle,Hits:2|ApplyWeak:1|ApplyWeak:2/AddToDrawTop:daze:1,,,,,,recruited - no rewards
+jaw_worm_start,Jaw Worm,enemy,start,,0,,8,roll,GainBlock:2/GainStrength:1|Hits:2/GainBlock:1|Hits:3,,,,Coin:1|Potion:1|CardChoice:1,,
+red_louse_start,Red Louse,enemy,start,,0,,3,roll,GainStrength:1|Hits:2|Hits:1,CurlUp,OnFirstAttackHpLoss>GainBlock:2,green_louse_r,Coin:1|CardChoice:1,,
+green_louse_r,Green Louse,recruiter,,,0,,3,roll_pick,Hits:1|ApplyWeak:1|Hits:2#Hits:2|Hits:1|ApplyWeak:1,,,,,,recruited - no rewards
+blue_slaver,Blue Slaver,enemy,1,,0,,10,roll,Hits:2/ApplyWeak:1|Hits:3|Hits:2/AddToDrawTop:daze:1,,,,Coin:2|CardChoice:1,,
+cultist_1,Cultist,enemy,1,,0,,9,single,Hits:1/GainStrength:1,,,green_louse_r,Coin:1|CardChoice:1,,
+cultist_2,Cultist,enemy,1,,0,,9,single,Hits:1/GainStrength:1,,,spike_slime_r,Coin:1|Potion:1|CardChoice:1,,
+spike_slime_r,Spike Slime,recruiter,,,0,,5,roll_shuffle,Hits:1/ApplyVulnerable:1/ActLast|Hits:1/AddToDrawTop:daze:1|Hits:2,,,,,,recruited - no rewards
+fungi_beast,Fungi Beast,enemy,1,,0,,6,roll,Hits:2|Area/Hits:1/GainStrength:1|GainStrength:2,Spore Cloud,OnDeath>ApplyVulnerable:1,fungi_beast_r,Coin:1|Potion:1|CardChoice:1,,
+fungi_beast_r,Fungi Beast,recruiter,,,0,,6,roll,GainStrength:2|Hits:2|Area/Hits:1/GainStrength:1,Spore Cloud,OnDeath>ApplyVulnerable:1,,,,recruited - no rewards
+jaw_worm,Jaw Worm,enemy,1,,0,,10,roll,Hits:3/GainBlock:1|Hits:4|GainBlock:2/GainStrength:1,,,,Coin:1|CardChoice:1,,
+jaw_worm_asc7,Jaw Worm,enemy,1,jaw_worm,7,,7,roll,Hits:2/GainBlock:1|GainBlock:2/GainStrength:1|Hits:3,,,spike_slime_r,Coin:1|CardChoice:1,,
+large_slime,Large Slime,enemy,1,,0,,8,cycle,Area/Hits:1|Hits:4/AddToDrawTop:daze:1|Summon:acid_slime_r>1,,,,Coin:1|Potion:1|CardChoice:1,,
+large_slime_asc7,Large Slime,enemy,1,large_slime,7,,9,cycle,Area/Hits:2|Hits:4/AddToDrawTop:daze:2|Summon:acid_slime_r>1,,,,Coin:1|Potion:1|CardChoice:1,,
+looter,Looter,enemy,1,,0,,9,cycle,Hits:2|Hits:3/GainBlock:1|LoseCoin:2/Leave,Leave,OnLeave>EndCombat,,Potion:1|CardChoice:1,,
+looter_asc7,Looter,enemy,1,looter,7,,7,cycle,Hits:2|Hits:3/GainBlock:1|LoseCoin:2/Leave,Leave,OnLeave>EndCombat,acid_slime_r,Potion:1|CardChoice:1,,
+mad_gremlin,Mad Gremlin,enemy,1,,0,,4,single,Hits:1,Angry,OnAttackHpLoss>GainStrength:1,fat_gremlin_r|gremlin_wizard_r|sneaky_gremlin_r,Coin:2|CardChoice:1,,If 1 player → 2xgremlin_r
+fat_gremlin_r,Fat Gremlin,recruiter,,,0,,3,single,Area/Hits:1,,,,,,recruited - no rewards
+gremlin_wizard_r,Gremlin Wizard,recruiter,,,0,,4,cycle,Text:Charging up...|Area/Hits:3>2,,,,,,recruited - no rewards
+sneaky_gremlin_r,Sneaky Gremlin,recruiter,,,0,,2,single,Hits:2,,,,,,recruited - no rewards
+red_louse,Red Louse,enemy,1,,0,,4,roll,GainStrength:1|Hits:2|Hits:2,CurlUp,OnFirstAttackHpLoss>GainBlock:2,green_louse_r|red_louse_r,Coin:1|CardChoice:1,,
+red_louse_r,Red Louse,recruiter,,,0,,3,roll,Hits:2|Hits:1|GainStrength:1,CurlUp,OnFirstAttackHpLoss>GainBlock:2,,,,recruited - no rewards
+red_slaver,Red Slaver,enemy,1,,0,,10,roll,Hits:2/AddToDrawTop:daze:1|Hits:2/ApplyVulnerable:1|Hits:3,,,,Coin:1|CardChoice:1,,
+small_slime,Small Slime,enemy,1,,0,,3,single,Hits:1,,,acid_slime_r|spike_slime_r,Coin:1|CardChoice:1,,
+sneaky_gremlin,Sneaky Gremlin,enemy,1,,0,,2,single,Hits:2,,,fat_gremlin_r|gremlin_wizard_r|mad_gremlin_r,Coin:1|Potion:1|CardChoice:1,,If 1 player → 2xgremlin_r
+mad_gremlin_r,Mad Gremlin,recruiter,,,0,,5,single,Hits:1,Angry,OnAttackHpLoss>GainStrength:1,,,,recruited - no rewards
+gremlin_nob,Gremlin Nob,elite,1,,0,,14|28|42|56,cycle,GainAbility:Enraged|Area/Hits:3>2,Enraged,OnSkillPlay>Damage:1,,Coin:2|Relic:1|CardChoice:1,,
+gremlin_nob_asc1,Gremlin Nob,elite,1,gremlin_nob,1,,17|35|53|70,cycle,GainAbility:Enraged|Area/Hits:3/GainStrength:1>2,Enraged,OnSkillPlay>Damage:1,,Coin:2|Relic:1|CardChoice:1,,
+gremlin_nob_asc12,Gremlin Nob,elite,1,gremlin_nob,12,,17|35|53|70,cycle,Area/Hits:1/GainAbility:Enraged|Area/Hits:3/GainStrength:1>2,Enraged,OnSkillPlay>Damage:1,,Coin:2|Relic:1|CardChoice:1,,
+lagavulin,Lagavulin,elite,1,,0,,22|44|66|88,cycle,Text:Zzz... Zzz...|Area/Hits:4|Area/Hits:4|Area/ApplyWeak:2/GainStrength:1>2,,,,Coin:2|Relic:1|CardChoice:1,,
+lagavulin_asc1,Lagavulin,elite,1,lagavulin,1,,22|44|66|88,cycle,Area/ApplyWeak:2|Area/Hits:4|Area/Hits:4/GainStrength:1>1,,,,Coin:2|Relic:1|CardChoice:1,,
+lagavulin_asc12,Lagavulin,elite,1,lagavulin,12,,24|49|76|105,cycle,Area/ApplyWeak:2|Area/Hits:4/GainStrength:1|Area/Hits:4>1,,,,Coin:2|Relic:1|CardChoice:1,,
+sentries,Sentries,elite,1,,0,,7,roll,Hits:2|AddToDrawTop:daze:1,,,Area/sentries_a_r|sentries_b_r,,,"Sentries is assigned to a player, from here summon sentries_a_r and sentries_b_r alternate until there are 3 enemies per player"
+sentries_asc1,Sentries,elite,1,sentries,1,,8,cycle,AddToDrawTop:daze:1|Hits:2|AddToDrawTop:daze:2>2,,,Area/sentries_a_r|sentries_b_r,,,"Sentries is assigned to a player, from here summon sentries_a_r and sentries_b_r alternate until there are 3 enemies per player"
+sentries_asc12,Sentries,elite,1,sentries,12,,9,cycle,Area/AddToDrawTop:daze:1|Hits:2|AddToDrawTop:daze:2>2,,,Area/sentries_a_r|sentries_b_r,,,"Sentries is assigned to a player, from here summon sentries_a_r and sentries_b_r alternate until there are 3 enemies per player"
+sentries_a_r,Sentry A,recruiter,,,0,,7,roll,AddToDrawTop:daze:1|Hits:3,,,,,,recruited - no rewards
+sentries_b_r,Sentry B,recruiter,,,0,,8,roll,Hits:3|AddToDrawTop:daze:1,,,,,,recruited - no rewards
+hexaghost,Hexaghost,boss,1,,0,,36|75|112|150,cycle,Area/Hits:1/AddToDiscardTop:fire:1|Area/Hits:2/Hits:2/AddToDiscardTop:fire:1|Area/AddToDiscardTop:fire:2|Area/Hits:3/GainBlock:5|Area/Hits:2/AddToDiscardTop:fire:1|Area/Hits:3/Hits:3/AddToDiscardTop:fire:2/GainStrength:1>1,,,,Coin:3|BossRelic:1|RareCardChoice:1,3|4,
+hexaghost_asc10,Hexaghost,boss,1,hexaghost,10,,38|80|120|160,cycle,Area/Hits:1/AddToDiscardTop:fire:2|Area/Hits:2/Hits:2/AddToDiscardTop:fire:1|Area/AddToDiscardTop:fire:2|Area/Hits:4/GainBlock:5|Area/Hits:3/AddToDiscardTop:fire:1|Area/Hits:3/Hits:3/AddToDiscardTop:fire:2/GainStrength:1>1,,,,Coin:3|BossRelic:1|RareCardChoice:1,3|4,
+slime_boss,Slime Boss,boss,1,,0,,22|44|66|88,cycle,Area/AddToDiscardTop:status:3|Area/Hits:3/AddToDiscardTop:status:2|Area/Hits:6>1,Split,OnDeath>Recruit,Area/large_slime_r|acid_slime_r|spike_slime_r,Coin:3|BossRelic:1|RareCardChoice:1,5|6,
+slime_boss_asc10,Slime Boss,boss,1,slime_boss,10,,23|46|68|92,cycle,Area/AddToDiscardTop:status:4|Area/Hits:3/AddToDiscardTop:status:2|Area/Hits:6>1,Split,OnDeath>Recruit/GainStrength:1:Enemy=large_slime_r,Area/large_slime_r|acid_slime_r|spike_slime_r,Coin:3|BossRelic:1|RareCardChoice:1,5|6,
+large_slime_r,Large Slime,recruiter,,,0,,12,roll_shuffle,Hits:1/ApplyWeak:2|Hits:4|Hits:3/AddToDiscardTop:status:2,,,,,,recruited - no rewards
+guardian,The Guardian,boss,1,,0,AttackMode,40|80|120|160,cycle,Area/Hits:2/GainBlock:5xPlayer|Area/Hits:6>DefensiveMode,Mode Shift,NoBlockAtStartTurn>EndTurn/SetMode:DefensiveMode,,Coin:3|BossRelic:1|RareCardChoice:1,1|2,
+guardian,,,,,,DefensiveMode,,,Area/Hits:2|Area/Hits:4/GainStrength:1>AttackMode,Sharp Hide,OnAttackPlay>Damage:1,,,,
+guardian_asc10,The Guardian,boss,1,guardian,10,AttackMode,40|80|120|160,cycle,Area/Hits:2/GainBlock:6xPlayer|Area/Hits:7>DefensiveMode,Mode Shift,NoBlockAtStartTurn>EndTurn/SetMode:DefensiveMode,,Coin:3|BossRelic:1|RareCardChoice:1,1|2,
+guardian_asc10,,,,,,DefensiveMode,,,Area/Hits:3|Area/Hits:4/GainStrength:1>AttackMode,Sharp Hide,OnAttackPlay>Damage:1,,,,
