@@ -10,6 +10,7 @@ struct CsvRow {
 
 struct CsvTable {
     std::string source;
+    int header_line=0;
     std::vector<std::string> header;
     std::vector<CsvRow> rows;
 };

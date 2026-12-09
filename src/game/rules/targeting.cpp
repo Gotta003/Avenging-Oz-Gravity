@@ -33,10 +33,14 @@ bool needs_target_choice(Target kind) {
     switch (kind) {
         case Target::AnyPlayer:
         case Target::SingleEnemy:
+        case Target::AnyRow:
             return true;
         case Target::Self:
         case Target::AllEnemies:
         case Target::AllPlayers:
+        case Target::TargetedPlayer:
+        case Target::Attackers:
+        case Target::EnemyId:
             return false;
     }
     return false;
@@ -69,6 +73,11 @@ std::vector<Combatant*> resolve_targets(
             break;
         case Target::AllPlayers:
             add_all_living(players, result);
+            break;
+        case Target::TargetedPlayer:
+        case Target::AnyRow:
+        case Target::Attackers:
+        case Target::EnemyId:
             break;
     }
     return result;

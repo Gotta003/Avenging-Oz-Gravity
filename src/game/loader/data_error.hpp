@@ -13,7 +13,7 @@ private:
         if (line>0) {
             text+=":"+std::to_string(line);
         }
-        text+=":";
+        text+=": ";
         if (!column.empty()) {
             text+="column \""+column+"\": ";
         }

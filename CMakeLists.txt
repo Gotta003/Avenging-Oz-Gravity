@@ -25,6 +25,9 @@ add_library(game_core STATIC
 		src/game/rules/turn.cpp
 		src/game/view/text.cpp
 		src/game/loader/csv.cpp
+		src/game/loader/effect_parser.cpp
+		src/game/loader/row_reader.cpp
+		src/game/loader/effect_list.cpp
 )
 target_include_directories(game_core PUBLIC src)
 

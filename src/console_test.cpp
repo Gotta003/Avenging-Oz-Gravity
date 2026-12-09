@@ -5,25 +5,30 @@
 //
 // The exit code is 0 when every check passes and 1 otherwise.
 
-#include "game/model/card.hpp"
-#include "game/model/combatant.hpp"
-#include "game/model/deck.hpp"
-#include "game/rules/rules.hpp"
-#include "game/rules/targeting.hpp"
-#include "game/rules/effects.hpp"
-#include "game/rules/play.hpp"
-#include "game/rules/turn.hpp"
-#include "game/loader/csv.hpp"
-#include "game/loader/data_error.hpp"
-
 #include <cstring>
+#include <functional>
 #include <iomanip>
 #include <iostream>
 #include <random>
+#include <sstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
-#include <functional>
-#include <sstream>
+
+#include "game/loader/csv.hpp"
+#include "game/loader/data_error.hpp"
+#include "game/loader/effect_parser.hpp"
+#include "game/model/card.hpp"
+#include "game/model/combatant.hpp"
+#include "game/model/deck.hpp"
+#include "game/rules/effects.hpp"
+#include "game/rules/play.hpp"
+#include "game/rules/rules.hpp"
+#include "game/rules/targeting.hpp"
+#include "game/rules/turn.hpp"
+#include "game/view/text.hpp"
+#include "game/loader/effect_list.hpp"
+#include "game/loader/row_reader.hpp"
 
 // ============================================================
 // Values the tests expect from the rules of the game.
@@ -104,49 +109,20 @@ int print_summary(const std::vector<Result>& results) {
     framework::check((condition), (description), __FILE__, __LINE__)
 
 // ============================================================
-// Helpers for printing the card table
+// Printing the card table (--cards)
 // ============================================================
-const char* name_of(CardType t) {
-    switch (t) {
-        case CardType::Attack: return "Attack";
-        case CardType::Skill:  return "Skill";
-        case CardType::Power:  return "Power";
-    }
-    return "?";
-}
-
-const char* name_of(EffectKind k) {
-    switch (k) {
-        case EffectKind::Hits:            return "Hits";
-        case EffectKind::GainBlock:       return "GainBlock";
-        case EffectKind::ApplyVulnerable: return "ApplyVulnerable";
-    }
-    return "?";
-}
-
-const char* name_of(Target t) {
-    switch (t) {
-        case Target::Self:        return "Self";
-        case Target::AnyPlayer:   return "AnyPlayer";
-        case Target::SingleEnemy: return "SingleEnemy";
-        case Target::AllEnemies:  return "AllEnemies";
-        case Target::AllPlayers:  return "AllPlayers";
-    }
-    return "?";
-}
-
 void print_variant(const char* label, const CardVariant& v) {
     std::cout << "  " << label << " (cost " << v.cost << "):\n";
     for (const Effect& e : v.effects) {
-        std::cout << "    " << name_of(e.kind) << " " << e.amount << " -> "
-                  << name_of(e.target) << "\n";
+        std::cout << "    " << text_of(e.kind) << " " << text_of(e.amount) << " -> "
+                  << text_of(e.target) << "\n";
     }
 }
 
 void dump_cards() {
     for (CardId id : {CardId::Strike, CardId::Defend, CardId::Bash}) {
         const CardDef& def = get_card_def(id);
-        std::cout << def.name << " [" << name_of(def.type) << "]\n";
+        std::cout << def.name << " [" << text_of(def.type) << "]\n";
         print_variant("base", def.base);
         print_variant("upgraded", def.upgraded);
     }
@@ -441,7 +417,7 @@ void test_effects() {
     const std::vector<Effect>& bash = get_card_def(CardId::Bash).base.effects;
     apply_effects(bash, hero, players, single, 0);
     CHECK(single[0].combatant.hp == 10, "Bash: the hits are not doubled by its own Vulnerable");
-    CHECK(single[0].combatant.vulnerable == 1, "Bash: then 2 Vulnerable are applied");
+    CHECK(single[0].combatant.vulnerable == 1, "Bash: then 1 Vulnerable is applied");
     const std::vector<Effect>& strike = get_card_def(CardId::Strike).base.effects;
     apply_effects(strike, hero, players, single, 0);
     CHECK(single[0].combatant.hp == 8 && single[0].combatant.vulnerable == 0,
@@ -648,6 +624,16 @@ void test_turn() {
           "Block absorbs part of the attack");
 }
 
+// ============================================================
+// Csv: parse_csv / read_csv
+// Needs at the top of console_test.cpp:
+//   #include <functional>
+//   #include <sstream>
+//   #include "game/loader/csv.hpp"
+//   #include "game/loader/data_error.hpp"
+// ============================================================
+
+// Runs `action`; returns the DataError message, or "" if nothing was thrown.
 std::string error_of(const std::function<void()>& action) {
     try {
         action();
@@ -731,6 +717,320 @@ void test_csv() {
     } catch (const DataError& err) {
         CHECK(err.line() == 2 && err.file() == "t.csv", "DataError exposes file() and line()");
     }
+    t = table_of("a,b\n1,\"x, y\"\n");
+    CHECK(t.rows[0].cells[1] == "x, y", "A quoted cell may contain the delimiter");
+    t = table_of("a,b\n1,\"say \"\"hi\"\"\"\n");
+    CHECK(t.rows[0].cells[1] == "say \"hi\"", "A doubled quote is one quote");
+    t = table_of("a,b,c\n1,\"line1\nline2\",3\n4,5,6\n");
+    CHECK(t.rows.size() == 2 && t.rows[0].cells[1] == "line1\nline2", "A quoted cell may span lines");
+    CHECK(t.rows[0].line == 2 && t.rows[1].line == 4, "Line numbers count lines inside quotes");
+    t = table_of("a,b\n1,\"\"\n");
+    CHECK(t.rows[0].cells[1].empty(), "Empty quoted cell");
+    t = table_of("a,b,c\n1,\"x\",\n");
+    CHECK(t.rows[0].cells.size() == 3 && t.rows[0].cells[2].empty(), "Quoted cell then trailing empty cell");
+    t = table_of("a,b\n\"1\" , 2\n");
+    CHECK(t.rows[0].cells[0] == "1" && t.rows[0].cells[1] == "2", "Spaces after a closing quote are allowed");
+    t = table_of("a;b\n1;\"x;y\"\n");
+    CHECK(t.rows[0].cells[1] == "x;y", "Quotes work with the ';' delimiter");
+    t = table_of("a,b\n1,say \"hi\"\n");
+    CHECK(t.rows[0].cells[1] == "say \"hi\"", "A quote inside an unquoted cell is plain text");
+    e = error_of([] { table_of("a,b\n1,\"oops\n"); });
+    CHECK(contains(e, "t.csv:2:") && contains(e, "never closed"), "Unclosed quote names the line");
+    e = error_of([] { table_of("a,b\n1,\"x\"y\n"); });
+    CHECK(contains(e, "t.csv:2:") && contains(e, "after a closing quote"), "Text after a closing quote");
+}
+
+// ============================================================
+// Effect parser: parse_amount / parse_effect
+// Needs at the top of console_test.cpp:
+//   #include <stdexcept>
+//   #include "game/loader/effect_parser.hpp"
+//   #include "game/view/text.hpp"
+// (contains() comes from the Csv section.)
+// ============================================================
+
+Effect fx(const std::string& text, EffectOwner owner = EffectOwner::Card) {
+    return parse_effect(text, owner);
+}
+
+// The error message of parse_effect / parse_amount, or "" if it did not throw.
+std::string parse_error(const std::string& text, EffectOwner owner = EffectOwner::Card) {
+    try {
+        parse_effect(text, owner);
+    } catch (const std::invalid_argument& e) {
+        return e.what();
+    }
+    return "";
+}
+
+std::string amount_error(const std::string& text) {
+    try {
+        parse_amount(text);
+    } catch (const std::invalid_argument& e) {
+        return e.what();
+    }
+    return "";
+}
+
+using Terms = std::vector<AmountTerm>;
+
+void test_effect_parser() {
+    const EffectOwner foe = EffectOwner::Enemy;
+
+    // --- amounts ---
+    CHECK(parse_amount("5").terms == Terms({{5, Source::None}}), "Amount: integer");
+    CHECK(parse_amount("Block").terms == Terms({{1, Source::Block}}), "Amount: a source alone");
+    CHECK(parse_amount("2xStrength").terms == Terms({{2, Source::Strength}}), "Amount: k x source");
+    CHECK(parse_amount("3+3xStrength").terms == Terms({{3, Source::None}, {3, Source::Strength}}),
+          "Amount: sum of terms");
+    CHECK(parse_amount("X+1").terms == Terms({{1, Source::X}, {1, Source::None}}), "Amount: X+1");
+    CHECK(parse_amount("ExhaustPile").terms == Terms({{1, Source::ExhaustPile}}),
+          "Amount: a source name that contains an 'x'");
+    CHECK(parse_amount("4").is_constant() && parse_amount("4").value() == 4, "Constant amount");
+    CHECK(!parse_amount("Block").is_constant(), "A source makes the amount dynamic");
+    CHECK(text_of(parse_amount("3+3xStrength")) == "3+3xStrength", "Amount text round trip");
+
+    // --- plain effects and default targets ---
+    Effect e = fx("Hits:2");
+    CHECK(e.kind == EffectKind::Hits && e.amount == 2 && e.target == Target::SingleEnemy &&
+              e.repeat == 1 && e.prefix == Prefix::None,
+          "Hits:2 on a card");
+    CHECK(fx("Hits:2", foe).target == Target::TargetedPlayer, "Hits:2 on an enemy targets its player");
+    const Effect expected_hits{EffectKind::Hits, 2, Target::SingleEnemy};
+    CHECK(fx("Hits:2") == expected_hits, "Whole-effect equality");
+    CHECK(fx("GainBlock:1").target == Target::Self && fx("GainBlock:1", foe).target == Target::Self,
+          "GainBlock defaults to Self");
+    CHECK(fx("GainBlock:2:AnyPlayer").target == Target::AnyPlayer, "Explicit target");
+    CHECK(fx("ApplyWeak:1").target == Target::SingleEnemy &&
+              fx("ApplyWeak:1", foe).target == Target::TargetedPlayer,
+          "ApplyWeak default targets");
+    CHECK(fx("Draw:3").kind == EffectKind::Draw && fx("Draw:3").amount == 3, "Draw:3");
+    CHECK(fx("GainStrength:1", foe).target == Target::Self, "GainStrength defaults to Self");
+
+    // --- kinds without an amount ---
+    CHECK(fx("BlockDraw").kind == EffectKind::BlockDraw, "BlockDraw");
+    CHECK(fx("RetainBlock").kind == EffectKind::RetainBlock, "RetainBlock");
+    CHECK(fx("DoubleBlock").kind == EffectKind::DoubleBlock, "DoubleBlock");
+    CHECK(fx("PickFromExhaust").kind == EffectKind::PickFromExhaust, "PickFromExhaust");
+    CHECK(fx("MaxBlock:20").kind == EffectKind::MaxBlock && fx("MaxBlock:20").amount == 20, "MaxBlock:20");
+
+    // --- dynamic amounts and repeats ---
+    CHECK(fx("Hits:3+3xStrength").amount.terms == Terms({{3, Source::None}, {3, Source::Strength}}),
+          "Hits:3+3xStrength");
+    CHECK(fx("Hits:Block").amount.terms == Terms({{1, Source::Block}}), "Hits:Block");
+    e = fx("XxHits:1:AnyRow");
+    CHECK(e.kind == EffectKind::Hits && e.amount == 1 && e.target == Target::AnyRow &&
+              e.repeat.terms == Terms({{1, Source::X}}),
+          "XxHits:1:AnyRow");
+    CHECK(fx("X+1xHits:1").repeat.terms == Terms({{1, Source::X}, {1, Source::None}}), "X+1xHits:1");
+    e = fx("ExhaustedxHits:2");
+    CHECK(e.kind == EffectKind::Hits && e.amount == 2 && e.repeat.terms == Terms({{1, Source::Exhausted}}),
+          "ExhaustedxHits:2");
+    CHECK(fx("3xHits:1").repeat == 3, "3xHits:1");
+    CHECK(fx("Damage:ForEachHit:Attackers").amount.terms == Terms({{1, Source::ForEachHit}}) &&
+              fx("Damage:ForEachHit:Attackers").target == Target::Attackers,
+          "Damage:ForEachHit:Attackers");
+
+    // --- prefixes ---
+    e = fx("OnExhaust>Damage:1:AnyRow");
+    CHECK(e.prefix == Prefix::OnExhaust && e.kind == EffectKind::Damage && e.target == Target::AnyRow,
+          "OnExhaust>Damage:1:AnyRow");
+    CHECK(fx("StartOfTurn>GainStrength:1").prefix == Prefix::StartOfTurn, "StartOfTurn prefix");
+    CHECK(fx("EndOfTurn>LoseStrength:1").prefix == Prefix::EndOfTurn, "EndOfTurn prefix");
+    CHECK(fx("OnFirstAttackHpLoss>GainBlock:2", foe).prefix == Prefix::OnFirstAttackHpLoss,
+          "OnFirstAttackHpLoss on an enemy");
+    CHECK(fx("IfKill>GainStrength:1").prefix == Prefix::IfKill, "IfKill prefix");
+    e = fx("IfLostHP>Cost:1");
+    CHECK(e.prefix == Prefix::IfLostHP && e.kind == EffectKind::Cost && e.amount == 1, "IfLostHP>Cost:1");
+    e = fx("Dice123>GainStrength:1:AnyPlayer");
+    CHECK(e.prefix == Prefix::Dice && e.dice == std::vector<int>({1, 2, 3}) &&
+              e.kind == EffectKind::GainStrength && e.target == Target::AnyPlayer,
+          "Dice123>GainStrength:1:AnyPlayer");
+
+    // --- kinds with special arguments ---
+    e = fx("AddToDrawTop:daze:1");
+    CHECK(e.kind == EffectKind::AddToDrawTop && e.text == "daze" && e.amount == 1 && e.target == Target::Self,
+          "AddToDrawTop:daze:1 on a card");
+    CHECK(fx("AddToDrawTop:daze:1", foe).target == Target::TargetedPlayer, "... and on an enemy");
+    CHECK(fx("Daze:2") == fx("AddToDrawTop:daze:2"), "Daze:N is AddToDrawTop:daze:N");
+    CHECK(fx("ExhaustHand").text.empty() && fx("ExhaustHand:NonAttack").text == "NonAttack", "ExhaustHand filter");
+    CHECK(fx("Modify:Skill:cost:0").text == "Skill:cost:0" &&
+              fx("Modify:Skill:after_play:exhaust").text == "Skill:after_play:exhaust",
+          "Modify");
+    CHECK(fx("Exhaust:1").kind == EffectKind::Exhaust, "Exhaust:1");
+
+    // --- errors ---
+    CHECK(contains(parse_error("Hit:2"), "unknown effect kind \"Hit\""), "Error: unknown kind");
+    CHECK(contains(parse_error("Hits"), "needs an amount"), "Error: missing amount");
+    CHECK(contains(parse_error("BlockDraw:1"), "takes no argument"), "Error: argument on a no-argument kind");
+    CHECK(contains(parse_error("Hits:2:Everyone"), "unknown target \"Everyone\""), "Error: unknown target");
+    CHECK(contains(parse_error("Hits:1:2:3"), "too many arguments"), "Error: too many arguments");
+    CHECK(contains(parse_error("Hits:3+"), "bad amount"), "Error: dangling '+'");
+    CHECK(contains(parse_error("Hits:2xFoo"), "unknown source \"Foo\""), "Error: unknown source");
+    CHECK(contains(parse_error("OnFoo>Draw:1"), "unknown prefix \"OnFoo\""), "Error: unknown prefix");
+    CHECK(contains(parse_error("Dice7>Draw:1"), "bad dice face"), "Error: dice face out of range");
+    CHECK(contains(parse_error("Dice11>Draw:1"), "repeated dice face"), "Error: repeated dice face");
+    CHECK(contains(parse_error(""), "empty effect"), "Error: empty text");
+    CHECK(contains(parse_error("OnExhaust>"), "nothing after '>'"), "Error: prefix without effect");
+    CHECK(contains(parse_error("Hits:2:TargetedPlayer"), "only valid for enemies") &&
+              parse_error("Hits:2:TargetedPlayer", foe).empty(),
+          "Error: TargetedPlayer on a card only");
+    CHECK(contains(parse_error("Cost:1"), "only valid after IfLostHP"), "Error: Cost without IfLostHP");
+    CHECK(contains(parse_error("AddToDrawTop:daze"), "needs card:amount"), "Error: AddToDrawTop without amount");
+    CHECK(contains(parse_error("AddToDrawTop:Daze:1"), "bad card id"), "Error: card ids are lowercase");
+    CHECK(contains(parse_error("ExhaustHand:All"), "bad ExhaustHand filter"), "Error: ExhaustHand filter");
+    CHECK(contains(parse_error("Modify:Skill:speed:0"), "bad Modify field"), "Error: Modify field");
+    CHECK(contains(parse_error("Modify:Skill:after_play:vanish"), "bad after_play"), "Error: Modify value");
+    CHECK(contains(parse_error("xHits:1"), "unknown effect kind"), "Error: lone 'x' is not a repeat");
+    CHECK(contains(amount_error(""), "empty amount"), "Error: empty amount");
+
+    // --- text ---
+    CHECK(describe_effect(fx("Hits:2")) == "2 hits to an enemy", "describe: old wording kept");
+    CHECK(describe_effect(fx("XxHits:1:AnyRow")) == "Xx 1 hit to a row", "describe: repeat");
+    CHECK(describe_effect(fx("OnExhaust>Damage:1:AnyRow")) == "OnExhaust> Damage 1 to a row", "describe: prefix");
+    CHECK(describe_effect(fx("BlockDraw")) == "BlockDraw", "describe: no amount");
+}
+
+std::string list_error(const std::function<void()>& action) {
+    try {
+        action();
+    } catch (const std::invalid_argument& e) {
+        return e.what();
+    }
+    return "";
+}
+
+void test_effect_list() {
+    const EffectOwner card = EffectOwner::Card;
+    const EffectOwner foe = EffectOwner::Enemy;
+
+    // --- new enemy-only kinds ---
+    Effect e = parse_effect("AddToDiscardTop:fire:2", foe);
+    CHECK(e.kind == EffectKind::AddToDiscardTop && e.text == "fire" && e.amount.value() == 2 &&
+              e.target == Target::TargetedPlayer,
+          "AddToDiscardTop:fire:2 targets the player of the row");
+    e = parse_effect("Summon:acid_slime_r", foe);
+    CHECK(e.kind == EffectKind::Summon && e.text == "acid_slime_r", "Summon takes an enemy id");
+    e = parse_effect("GainAbility:Enraged", foe);
+    CHECK(e.kind == EffectKind::GainAbility && e.text == "Enraged", "GainAbility takes a name");
+    e = parse_effect("SetMode:DefensiveMode", foe);
+    CHECK(e.kind == EffectKind::SetMode && e.text == "DefensiveMode", "SetMode takes a mode name");
+    e = parse_effect("Text:Charging up...", foe);
+    CHECK(e.kind == EffectKind::Text && e.text == "Charging up...", "Text keeps its words");
+    e = parse_effect("Text:Step 1: wait", foe);
+    CHECK(e.text == "Step 1: wait", "Text may contain ':'");
+    e = parse_effect("LoseCoin:2", foe);
+    CHECK(e.kind == EffectKind::LoseCoin && e.target == Target::AllPlayers, "LoseCoin hits the party");
+    e = parse_effect("GainStrength:1:Enemy=large_slime_r", foe);
+    CHECK(e.target == Target::EnemyId && e.target_id == "large_slime_r", "Enemy=id target");
+    e = parse_effect("GainBlock:5xPlayer", foe);
+    CHECK(e.amount.terms.size() == 1 && e.amount.terms[0].factor == 5 && e.amount.terms[0].source == Source::Player,
+          "Player is an amount source");
+    e = parse_effect("OnDeath>ApplyVulnerable:1", foe);
+    CHECK(e.prefix == Prefix::OnDeath && e.kind == EffectKind::ApplyVulnerable, "OnDeath prefix");
+    e = parse_effect("NoBlockAtStartTurn>EndTurn", foe);
+    CHECK(e.prefix == Prefix::NoBlockAtStartTurn && e.kind == EffectKind::EndTurn, "NoBlockAtStartTurn prefix");
+    for (const char* name : {"OnLeave", "OnSkillPlay", "OnAttackPlay", "OnAttackHpLoss"}) {
+        CHECK(parse_error(std::string(name) + ">Damage:1", foe).empty(), std::string(name) + " is a known enemy event");
+    }
+
+    // --- enemy-only things are refused in cards ---
+    CHECK(contains(parse_error("Summon:acid_slime_r", card), "only valid for enemies"), "Summon in a card");
+    CHECK(contains(parse_error("OnDeath>Draw:1", card), "only valid for enemies"), "OnDeath in a card");
+    CHECK(contains(parse_error("GainStrength:1:Enemy=x", card), "only valid for enemies"), "Enemy=id in a card");
+    CHECK(contains(parse_error("Area", card), "only valid for enemies"), "Area in a card");
+
+    // --- argument errors of the new kinds ---
+    CHECK(contains(parse_error("Summon", foe), "needs an id"), "Summon without id");
+    CHECK(contains(parse_error("Summon:Acid Slime", foe), "bad id"), "Summon with a bad id");
+    CHECK(contains(parse_error("GainAbility", foe), "needs a name"), "GainAbility without name");
+    CHECK(contains(parse_error("Text", foe), "needs some words"), "Text without words");
+    CHECK(contains(parse_error("GainStrength:1:Enemy=", foe), "bad enemy id"), "Enemy= without id");
+
+    // --- allowed targets ---
+    CHECK(parse_error("Hits:2:AllEnemies", card).empty() && parse_error("Hits:2:Attackers", card).empty(),
+          "Cards may hit AllEnemies / Attackers");
+    CHECK(contains(parse_error("Hits:2:Self", card), "not allowed for \"Hits\""), "Hits on Self");
+    CHECK(contains(parse_error("Hits:2:AnyPlayer", card), "not allowed for \"Hits\""), "Hits on AnyPlayer");
+    CHECK(parse_error("Hits:2:AllPlayers", foe).empty() && parse_error("Hits:2", foe).empty(), "Enemies hit players");
+    CHECK(contains(parse_error("Hits:2:SingleEnemy", foe), "not allowed for \"Hits\""), "Enemy hitting an enemy");
+    CHECK(parse_error("GainBlock:2:AnyPlayer", card).empty() && parse_error("GainBlock:2:AllPlayers", card).empty(),
+          "Cards may give Block to players");
+    CHECK(contains(parse_error("GainBlock:2:AllEnemies", card), "not allowed for \"GainBlock\""), "Block on enemies");
+    CHECK(contains(parse_error("GainBlock:2:AllPlayers", foe), "not allowed for \"GainBlock\""), "Enemy block on players");
+    CHECK(contains(parse_error("Draw:1:AnyPlayer", card), "not allowed for \"Draw\""), "Other kinds are Self only");
+    CHECK(contains(parse_error("AddToDrawTop:daze:1:AllEnemies", card), "not allowed"), "Pile effects stay on the owner");
+    CHECK(parse_error("AddToDrawTop:daze:1:AllPlayers", foe).empty(), "Enemies add cards to all players");
+
+    // --- effect lists ---
+    EffectList list = parse_effect_list("Hits:2|GainBlock:1", card);
+    CHECK(list.size() == 2 && list[1].kind == EffectKind::GainBlock, "Card list uses '|'");
+    list = parse_effect_list("Hits:2/ApplyWeak:1", foe, '/');
+    CHECK(list.size() == 2 && list[1].kind == EffectKind::ApplyWeak, "Enemy list uses '/'");
+    list = parse_effect_list(" Hits:2 | GainBlock:1 ", card);
+    CHECK(list.size() == 2, "Spaces around entries are ignored");
+    CHECK(parse_effect_list("", card).empty() && parse_effect_list("  ", card).empty(), "Empty text is an empty list");
+    CHECK(contains(list_error([&] { parse_effect_list("Hits:2||Draw:1", card); }), "empty effect"), "Stray '|'");
+    CHECK(contains(list_error([&] { parse_effect_list("Hits:2|", card); }), "empty effect"), "Trailing '|'");
+    CHECK(contains(list_error([&] { parse_effect_list("Hits:2|Hit:2", card); }), "unknown effect kind"),
+          "A bad entry is reported");
+
+    // --- variants ---
+    std::vector<EffectList> variants = parse_variants("Hits:2|Draw:1#GainBlock:3", card);
+    CHECK(variants.size() == 2 && variants[0].size() == 2 && variants[1].size() == 1, "Two alternatives");
+    CHECK(parse_variants("", card).empty(), "No alternatives for an empty text");
+    CHECK(parse_variants("Hits:2", card).size() == 1, "One alternative without '#'");
+    CHECK(contains(list_error([&] { parse_variants("Hits:2#", card); }), "empty alternative"), "Trailing '#'");
+
+    // --- intents ---
+    std::vector<EffectList> intents = parse_intents("Hits:2/ApplyWeak:1|Hits:3|GainBlock:2/GainStrength:1", foe);
+    CHECK(intents.size() == 3 && intents[0].size() == 2 && intents[1].size() == 1, "Three intents");
+    intents = parse_intents("Area/Hits:1/AddToDiscardTop:fire:1", foe);
+    CHECK(intents.size() == 1 && intents[0][0].kind == EffectKind::Area && intents[0].size() == 3, "Area flag first");
+    CHECK(contains(list_error([&] { parse_intents("Hits:1/Area", foe); }), "must be the first"), "Area not first");
+    CHECK(contains(list_error([&] { parse_intents("Area/Area/Hits:1", foe); }), "must be the first"), "Area twice");
+    CHECK(contains(list_error([&] { parse_intents("ActLast/Hits:1/ActLast", foe); }), "once per intent"), "ActLast twice");
+    CHECK(contains(list_error([&] { parse_intents("Hits:1|", foe); }), "empty intent"), "Trailing '|' in intents");
+    intents = parse_intents("Hits:1/ApplyVulnerable:1/ActLast", foe);
+    CHECK(intents[0].back().kind == EffectKind::ActLast, "ActLast anywhere");
+}
+
+void test_row_reader() {
+    CsvTable table = table_of("id,name,hits\nbash,Bash,2\nblank,Blank,\n");
+    CHECK(table.header_line == 1, "The header line is stored");
+
+    check_header(table, {"id", "name", "hits"});
+    check_header(table, {"hits", "id", "name"});  // order does not matter
+    std::string e = error_of([&] { check_header(table, {"id", "name", "hits", "cost"}); });
+    CHECK(contains(e, "t.csv:1:") && contains(e, "missing column \"cost\""), "Missing column");
+    e = error_of([&] { check_header(table, {"id", "name"}); });
+    CHECK(contains(e, "t.csv:1:") && contains(e, "column \"hits\"") && contains(e, "unknown column"), "Unknown column");
+
+    RowReader row(table, table.rows[0]);
+    CHECK(row.cell("name") == "Bash" && row.line() == 2, "cell() and line()");
+    CHECK(row.required("id") == "bash", "required() returns a filled cell");
+    e = error_of([&] { RowReader(table, table.rows[1]).required("hits"); });
+    CHECK(contains(e, "t.csv:3:") && contains(e, "column \"hits\"") && contains(e, "must not be empty"),
+          "required() on an empty cell");
+    e = error_of([&] { row.fail("name", "bad thing"); });
+    CHECK(contains(e, "t.csv:2: column \"name\": bad thing"), "fail() builds the full message");
+
+    Amount a = row.in_column("hits", parse_amount);
+    CHECK(a.value() == 2, "in_column() returns the parsed value");
+    e = error_of([&] { row.in_column("name", parse_amount); });
+    CHECK(contains(e, "t.csv:2:") && contains(e, "column \"name\"") && contains(e, "bad amount"),
+          "in_column() turns a parse error into a DataError");
+    e = error_of([&] {
+        row.in_column("hits", [](const std::string&) -> int { throw DataError("x.csv", 9, "", "own error"); });
+    });
+    CHECK(contains(e, "x.csv:9:"), "A DataError passes through unchanged");
+    bool logic = false;
+    try {
+        row.cell("no_such_column");
+    } catch (const std::logic_error&) {
+        logic = true;
+    }
+    CHECK(logic, "Asking for a column that is not in the header is a bug (logic_error)");
 }
 
 // ============================================================
@@ -743,9 +1043,12 @@ const framework::Section SECTIONS[] = {
     {"Rules", test_rules},
     {"Targeting", test_targeting},
     {"Effects", test_effects},
-    {"Plays", test_play},
-    {"Turns", test_turn},
+    {"Play", test_play},
+    {"Turn", test_turn},
     {"Csv", test_csv},
+    {"Effect parser", test_effect_parser},
+    {"Effect list", test_effect_list},
+    {"Row reader", test_row_reader},
 };
 
 int main(int argc, char** argv) {

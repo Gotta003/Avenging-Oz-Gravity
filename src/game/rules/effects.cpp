@@ -9,14 +9,49 @@ void apply_effect(const Effect& effect, Combatant& source, const std::vector<Com
     for (Combatant* target: targets) {
         switch (effect.kind) {
             case EffectKind::Hits:
-                resolve_attack(source, *target, effect.amount);
+                resolve_attack(source, *target, effect.amount.value());
                 break;
             case EffectKind::GainBlock:
-                gain_block(*target, effect.amount);
+                gain_block(*target, effect.amount.value());
                 break;
             case EffectKind::ApplyVulnerable:
-                apply_vulnerable(*target, effect.amount);
+                apply_vulnerable(*target, effect.amount.value());
                 break;
+            case EffectKind::Damage:
+            case EffectKind::LoseHP:
+            case EffectKind::GainStrength:
+            case EffectKind::LoseStrength:
+            case EffectKind::DoubleBlock:
+            case EffectKind::DoubleStrength:
+            case EffectKind::GainEnergy:
+            case EffectKind::ApplyWeak:
+            case EffectKind::Draw:
+            case EffectKind::BlockDraw:
+            case EffectKind::RetainBlock:
+            case EffectKind::MaxBlock:
+            case EffectKind::AddToDrawTop:
+            case EffectKind::Exhaust:
+            case EffectKind::ExhaustHand:
+            case EffectKind::PickFromExhaust:
+            case EffectKind::PickFromDiscardToTop:
+            case EffectKind::FromHandToTop:
+            case EffectKind::DrawPlayNoCost:
+            case EffectKind::AttackReplay:
+            case EffectKind::Modify:
+            case EffectKind::Cost:
+            case EffectKind::AddToDiscardTop:
+            case EffectKind::Summon:
+            case EffectKind::Recruit:
+            case EffectKind::GainAbility:
+            case EffectKind::LoseCoin:
+            case EffectKind::Leave:
+            case EffectKind::EndCombat:
+            case EffectKind::EndTurn:
+            case EffectKind::SetMode:
+            case EffectKind::Text:
+            case EffectKind::Area:
+            case EffectKind::ActLast:
+                break;  // TODO
         }
     }
 }
