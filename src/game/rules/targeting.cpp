@@ -58,11 +58,6 @@ std::vector<Combatant*> resolve_targets(
         case Target::Self:
             result.push_back(&self);
             break;
-        case Target::AnyPlayer:
-            if (Combatant* chosen=pick_living(players, chosen_index)) {
-                result.push_back(chosen);
-            }
-            break;
         case Target::SingleEnemy:
             if (Combatant* chosen=pick_living(enemies, chosen_index)) {
                 result.push_back(chosen);
@@ -75,6 +70,11 @@ std::vector<Combatant*> resolve_targets(
             add_all_living(players, result);
             break;
         case Target::TargetedPlayer:
+        case Target::AnyPlayer:
+            if (Combatant* chosen=pick_living(players, chosen_index)) {
+                result.push_back(chosen);
+            }
+            break;
         case Target::AnyRow:
         case Target::Attackers:
         case Target::EnemyId:

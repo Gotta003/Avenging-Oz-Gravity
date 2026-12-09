@@ -6,10 +6,25 @@
 #include "game/rules/targeting.hpp"
 
 void apply_effect(const Effect& effect, Combatant& source, const std::vector<Combatant*>& targets) {
+    if (effect.kind==EffectKind::Hits) {
+        if (targets.empty()) {
+            return;
+        }
+        const bool was_weak=source.weak>0;
+        for (Combatant* target : targets) {
+            resolve_attack(source, *target, effect.amount.value());
+        }
+        if (was_weak) {
+            --source.weak;
+        }
+        return;
+    }
     for (Combatant* target: targets) {
         switch (effect.kind) {
             case EffectKind::Hits:
-                resolve_attack(source, *target, effect.amount.value());
+                break;
+            case EffectKind::Damage:
+                take_damage(*target, effect.amount.value());
                 break;
             case EffectKind::GainBlock:
                 gain_block(*target, effect.amount.value());
@@ -17,18 +32,30 @@ void apply_effect(const Effect& effect, Combatant& source, const std::vector<Com
             case EffectKind::ApplyVulnerable:
                 apply_vulnerable(*target, effect.amount.value());
                 break;
-            case EffectKind::Damage:
-            case EffectKind::LoseHP:
-            case EffectKind::GainStrength:
-            case EffectKind::LoseStrength:
-            case EffectKind::DoubleBlock:
-            case EffectKind::DoubleStrength:
-            case EffectKind::GainEnergy:
             case EffectKind::ApplyWeak:
+                apply_weak(*target, effect.amount.value());
+                break;
+            case EffectKind::LoseHP:
+                lose_hp(*target, effect.amount.value());
+                break;
+            case EffectKind::GainStrength:
+                gain_strength(*target, effect.amount.value());
+                break;
+            case EffectKind::LoseStrength:
+                lose_strength(*target, effect.amount.value());
+                break;
+            case EffectKind::DoubleBlock:
+                double_block(*target);
+                break;
+            case EffectKind::DoubleStrength:
+                double_strength(*target);
+                break;
+            case EffectKind::MaxBlock:
+                break;
+            case EffectKind::GainEnergy:
             case EffectKind::Draw:
             case EffectKind::BlockDraw:
             case EffectKind::RetainBlock:
-            case EffectKind::MaxBlock:
             case EffectKind::AddToDrawTop:
             case EffectKind::Exhaust:
             case EffectKind::ExhaustHand:

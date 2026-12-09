@@ -15,10 +15,16 @@
 #include <string>
 #include <vector>
 
+#include "game/loader/card_loader.hpp"
 #include "game/loader/csv.hpp"
+#include "game/loader/enemy_loader.hpp"
+#include "game/loader/game_loader.hpp"
 #include "game/loader/data_error.hpp"
+#include "game/loader/effect_list.hpp"
 #include "game/loader/effect_parser.hpp"
+#include "game/loader/row_reader.hpp"
 #include "game/model/card.hpp"
+#include "game/model/game_data.hpp"
 #include "game/model/combatant.hpp"
 #include "game/model/deck.hpp"
 #include "game/rules/effects.hpp"
@@ -27,12 +33,10 @@
 #include "game/rules/targeting.hpp"
 #include "game/rules/turn.hpp"
 #include "game/view/text.hpp"
-#include "game/loader/effect_list.hpp"
-#include "game/loader/row_reader.hpp"
-#include "game/loader/card_loader.hpp"
-#include "game/loader/enemy_loader.hpp"
-#include "game/model/card_data.hpp"
-#include "game/model/enemy_data.hpp"
+
+#ifndef DATA_DIR
+#define DATA_DIR "data"
+#endif
 
 // ============================================================
 // Values the tests expect from the rules of the game.
@@ -48,6 +52,9 @@ constexpr int bash_vulnerable = 1;
 // ============================================================
 // Mini test framework
 // ============================================================
+// The enemy the old rules tests used, now read from the fixture data.
+Enemy make_slime() { return make_enemy(enemy_data("slime")); }
+
 namespace framework {
 
 struct Counts {
@@ -124,8 +131,7 @@ void print_variant(const char* label, const CardVariant& v) {
 }
 
 void dump_cards() {
-    for (CardId id : {CardId::Strike, CardId::Defend, CardId::Bash}) {
-        const CardDef& def = get_card_def(id);
+    for (const CardDef& def : installed_card_defs()) {
         std::cout << def.name << " [" << text_of(def.type) << "]\n";
         print_variant("base", def.base);
         print_variant("upgraded", def.upgraded);
@@ -299,10 +305,14 @@ void test_rules() {
     CHECK(dummy.hp == 0, "HP never goes below 0");
 
     // gain_block / apply_vulnerable caps
+    Player capped_player = make_warrior();
+    capped_player.combatant.block = 18;
+    gain_block(capped_player.combatant, 5);
+    CHECK(capped_player.combatant.block == 20, "Player Block is capped at 20");
     Combatant capped = make_enemy("Dummy", 12).combatant;
-    capped.block = 8;
+    capped.block = 18;
     gain_block(capped, 5);
-    CHECK(capped.block == 10, "Block is capped at 10");
+    CHECK(capped.block == 23, "Enemy Block has no limit");
     capped.vulnerable = 2;
     apply_vulnerable(capped, 2);
     CHECK(capped.vulnerable == 3, "Vulnerable is capped at 3");
@@ -421,10 +431,10 @@ void test_effects() {
     const std::vector<Effect>& bash = get_card_def(CardId::Bash).base.effects;
     apply_effects(bash, hero, players, single, 0);
     CHECK(single[0].combatant.hp == 10, "Bash: the hits are not doubled by its own Vulnerable");
-    CHECK(single[0].combatant.vulnerable == 1, "Bash: then 1 Vulnerable is applied");
+    CHECK(single[0].combatant.vulnerable == expect::bash_vulnerable, "Bash: then its Vulnerable is applied");
     const std::vector<Effect>& strike = get_card_def(CardId::Strike).base.effects;
     apply_effects(strike, hero, players, single, 0);
-    CHECK(single[0].combatant.hp == 8 && single[0].combatant.vulnerable == 0,
+    CHECK(single[0].combatant.hp == 8 && single[0].combatant.vulnerable == expect::bash_vulnerable - 1,
           "Strike after Bash: 2 damage, one token removed");
 
     std::vector<Enemy> weak = {make_enemy("Weak", 2)};
@@ -454,6 +464,116 @@ void test_effects() {
                   players, enemies, -1);
     CHECK(players[0].combatant.hp == hero_hp - 3 && players[1].combatant.hp == hero_hp - 1,
           "An AllPlayers enemy attack hits every player");
+}
+
+void test_statuses() {
+    Player hero = make_warrior();
+    Combatant& me = hero.combatant;
+
+    // --- Strength: 0..8 ---
+    gain_strength(me, 5);
+    gain_strength(me, 5);
+    CHECK(me.strength == 8, "Strength is capped at 8");
+    lose_strength(me, 3);
+    CHECK(me.strength == 5, "LoseStrength lowers Strength");
+    lose_strength(me, 10);
+    CHECK(me.strength == 0, "Strength never goes below 0");
+    gain_strength(me, 3);
+    double_strength(me);
+    CHECK(me.strength == 6, "DoubleStrength doubles it");
+    double_strength(me);
+    CHECK(me.strength == 8, "DoubleStrength respects the cap");
+
+    // --- Weak: tokens 0..3 ---
+    apply_weak(me, 2);
+    apply_weak(me, 2);
+    CHECK(me.weak == 3, "Weak is capped at 3");
+
+    // --- damage with Weak and Vulnerable ---
+    CHECK(calculate_damage(2, 0, false, true) == 1, "Weak: each hit deals 1 less");
+    CHECK(calculate_damage(1, 0, false, true) == 0, "Weak: a hit never goes below 0");
+    CHECK(calculate_damage(2, 1, false, true) == 2, "Strength first, then Weak: 2 + 1 - 1");
+    CHECK(calculate_damage(2, 0, true, false) == 4, "Vulnerable alone doubles");
+    CHECK(calculate_damage(2, 1, true, true) == 3, "Weak against Vulnerable: neither counts, Strength still does");
+
+    // --- one attack spends one Weak token, however many targets ---
+    Player attacker = make_warrior();
+    attacker.combatant.weak = 2;
+    std::vector<Player> party = {attacker};
+    std::vector<Enemy> foes = {make_enemy("A", 10), make_enemy("B", 10), make_enemy("C", 10)};
+    apply_effects({Effect{EffectKind::Hits, 3, Target::AllEnemies}}, party[0].combatant, party, foes, -1);
+    CHECK(foes[0].combatant.hp == 8 && foes[1].combatant.hp == 8 && foes[2].combatant.hp == 8,
+          "Weak: 3 becomes 2 against every target");
+    CHECK(party[0].combatant.weak == 1, "An attack on three targets spends one Weak token");
+    apply_effects({Effect{EffectKind::Hits, 3, Target::SingleEnemy}}, party[0].combatant, party, foes, 0);
+    CHECK(foes[0].combatant.hp == 6 && party[0].combatant.weak == 0, "The last Weak token is spent");
+    apply_effects({Effect{EffectKind::Hits, 3, Target::SingleEnemy}}, party[0].combatant, party, foes, 0);
+    CHECK(foes[0].combatant.hp == 3, "Back to full damage after the Weak tokens");
+
+    // an attack with no target spends nothing
+    party[0].combatant.weak = 1;
+    apply_effects({Effect{EffectKind::Hits, 3, Target::SingleEnemy}}, party[0].combatant, party, foes, 9);
+    CHECK(party[0].combatant.weak == 1, "An attack without a target keeps the Weak token");
+
+    // Weak attacker against a Vulnerable target: both tokens go
+    foes[1].combatant.vulnerable = 2;
+    apply_effects({Effect{EffectKind::Hits, 3, Target::SingleEnemy}}, party[0].combatant, party, foes, 1);
+    CHECK(foes[1].combatant.hp == 5 && foes[1].combatant.vulnerable == 1 && party[0].combatant.weak == 0,
+          "Weak + Vulnerable: plain damage 3, one token of each removed");
+
+    // --- ApplyWeak, enemies with Weak ---
+    std::vector<Combatant*> on_a = {&foes[0].combatant};
+    apply_effect(Effect{EffectKind::ApplyWeak, 2, Target::SingleEnemy}, party[0].combatant, on_a);
+    CHECK(foes[0].combatant.weak == 2, "ApplyWeak adds tokens");
+    std::vector<Player> victim = {make_warrior()};
+    std::vector<Enemy> slimey = {make_enemy("S", 5, {Effect{EffectKind::Hits, 2, Target::TargetedPlayer}})};
+    const int full = victim[0].combatant.hp;
+    slimey[0].combatant.weak = 1;
+    enemy_turn(victim, slimey);
+    CHECK(victim[0].combatant.hp == full - 1 && slimey[0].combatant.weak == 0, "A Weak enemy hits for 1 less and loses the token");
+    enemy_turn(victim, slimey);
+    CHECK(victim[0].combatant.hp == full - 3, "Then it hits for 2 again");
+
+    // --- Damage and LoseHP are not hits ---
+    Player tough = make_warrior();
+    tough.combatant.strength = 3;
+    tough.combatant.weak = 1;
+    std::vector<Player> duo = {tough};
+    std::vector<Enemy> dummy = {make_enemy("D", 20)};
+    dummy[0].combatant.vulnerable = 1;
+    apply_effects({Effect{EffectKind::Damage, 2, Target::SingleEnemy}}, duo[0].combatant, duo, dummy, 0);
+    CHECK(dummy[0].combatant.hp == 18 && dummy[0].combatant.vulnerable == 1 && duo[0].combatant.weak == 1,
+          "Damage ignores Strength, Weak and Vulnerable and spends no token");
+    dummy[0].combatant.block = 5;
+    apply_effects({Effect{EffectKind::Damage, 2, Target::SingleEnemy}}, duo[0].combatant, duo, dummy, 0);
+    CHECK(dummy[0].combatant.block == 3 && dummy[0].combatant.hp == 18, "Block absorbs Damage");
+    apply_effects({Effect{EffectKind::LoseHP, 2, Target::Self}}, duo[0].combatant, duo, dummy, 0);
+    duo[0].combatant.block = 5;
+    apply_effects({Effect{EffectKind::LoseHP, 2, Target::Self}}, duo[0].combatant, duo, dummy, 0);
+    CHECK(duo[0].combatant.hp == WARRIOR_MAX_HP - 4 && duo[0].combatant.block == 5, "LoseHP ignores Block");
+    apply_effects({Effect{EffectKind::Damage, 1, Target::Self}}, duo[0].combatant, duo, dummy, 0);
+    CHECK(duo[0].combatant.block == 4 && duo[0].combatant.hp == WARRIOR_MAX_HP - 4, "Damage on yourself is absorbed by Block");
+
+    // --- DoubleBlock, MaxBlock ---
+    Player blocker = make_warrior();
+    blocker.combatant.block = 7;
+    std::vector<Player> solo = {blocker};
+    std::vector<Enemy> none;
+    apply_effects({Effect{EffectKind::DoubleBlock, 0, Target::Self}}, solo[0].combatant, solo, none, -1);
+    CHECK(solo[0].combatant.block == 14, "DoubleBlock doubles Block");
+    apply_effects({Effect{EffectKind::DoubleBlock, 0, Target::Self}}, solo[0].combatant, solo, none, -1);
+    CHECK(solo[0].combatant.block == 20, "DoubleBlock respects the limit of 20");
+    apply_effects({Effect{EffectKind::MaxBlock, 20, Target::Self}}, solo[0].combatant, solo, none, -1);
+    CHECK(solo[0].combatant.block == 20, "MaxBlock is only card text");
+
+    // --- the Cultist grows stronger every turn ---
+    std::vector<Enemy> cultist = {make_enemy(enemy_data("cultist"))};
+    std::vector<Player> prey = {make_warrior()};
+    const int prey_hp = prey[0].combatant.hp;
+    enemy_turn(prey, cultist);
+    CHECK(cultist[0].combatant.strength == 1 && prey[0].combatant.hp == prey_hp - 1, "Cultist turn 1: hits for 1, gains 1 Strength");
+    enemy_turn(prey, cultist);
+    CHECK(cultist[0].combatant.strength == 2 && prey[0].combatant.hp == prey_hp - 3, "Cultist turn 2: hits for 2, gains another");
 }
 
 void test_play() {
@@ -508,8 +628,8 @@ void test_play() {
           "The rest of the hand keeps its order");
 
     CHECK(play_card(me, players, enemies, 1, 1) == PlayResult::Ok, "Play Bash on enemy B");
-    CHECK(me.energy == 0 && enemies[1].combatant.hp == 9 && enemies[1].combatant.vulnerable == 1,
-          "Bash: costs 2, deals 2, applies 1 Vulnerable");
+    CHECK(me.energy == 0 && enemies[1].combatant.hp == 9 && enemies[1].combatant.vulnerable == expect::bash_vulnerable,
+          "Bash: costs 2, deals 2, applies its Vulnerable");
 
     CHECK(play_card(me, players, enemies, 0, -1) == PlayResult::NotEnoughEnergy,
           "Defend with 0 Energy is refused");
@@ -748,7 +868,9 @@ void test_csv() {
 // Effect parser: parse_amount / parse_effect
 // Needs at the top of console_test.cpp:
 //   #include <stdexcept>
-//   #include "game/loader/effect_parser.hpp"
+//   #include "game/loader/effect_list.hpp"
+#include "game/loader/effect_parser.hpp"
+#include "game/loader/row_reader.hpp"
 //   #include "game/view/text.hpp"
 // (contains() comes from the Csv section.)
 // ============================================================
@@ -895,6 +1017,10 @@ void test_effect_parser() {
     CHECK(describe_effect(fx("BlockDraw")) == "BlockDraw", "describe: no amount");
 }
 
+// ============================================================
+// Registry of sections: add a new line here for each new test_* function.
+// ============================================================
+
 std::string list_error(const std::function<void()>& action) {
     try {
         action();
@@ -955,6 +1081,8 @@ void test_effect_list() {
     CHECK(parse_error("Hits:2:AllEnemies", card).empty() && parse_error("Hits:2:Attackers", card).empty(),
           "Cards may hit AllEnemies / Attackers");
     CHECK(contains(parse_error("Hits:2:Self", card), "not allowed for \"Hits\""), "Hits on Self");
+    CHECK(parse_error("Damage:1:Self", card).empty() && contains(parse_error("Damage:1:Self", foe), "not allowed for \"Damage\""),
+          "A card may deal Damage to its owner (Fire); an enemy may not");
     CHECK(contains(parse_error("Hits:2:AnyPlayer", card), "not allowed for \"Hits\""), "Hits on AnyPlayer");
     CHECK(parse_error("Hits:2:AllPlayers", foe).empty() && parse_error("Hits:2", foe).empty(), "Enemies hit players");
     CHECK(contains(parse_error("Hits:2:SingleEnemy", foe), "not allowed for \"Hits\""), "Enemy hitting an enemy");
@@ -1100,6 +1228,14 @@ void test_card_loader() {
     cards = load(row("p", "Power", "1", "OnExhaust>Damage:1:AnyRow"));
     CHECK(cards[0].type == CardType::Power, "Power");
 
+    // --- the Status cards of the game ---
+    cards = load(row("fire", "Status", "", "EndOfTurn>Damage:1:Self", "", "Unplayable|Vanish") + row("status", "Status", "1", "", "exhaust", "Vanish"));
+    CHECK(cards[0].keywords.unplayable && cards[0].keywords.vanish && cards[0].base.alternatives[0][0].prefix == Prefix::EndOfTurn &&
+              cards[0].base.alternatives[0][0].target == Target::Self,
+          "Fire: Unplayable, Vanish, end of turn Damage 1 on its owner");
+    CHECK(cards[1].base.cost.amount == 1 && cards[1].base.after_play == AfterPlay::Exhaust && cards[1].keywords.vanish && cards[1].base.alternatives.empty(),
+          "Status: cost 1, no effect, exhausts, Vanish");
+
     // --- two rows ---
     cards = load(row("a", "Attack", "1", "Hits:1") + row("b", "Skill", "1", "GainBlock:1"));
     CHECK(cards.size() == 2 && cards[1].id == "b" && cards[1].line == 3, "several rows keep their order and line");
@@ -1153,15 +1289,6 @@ void test_card_loader() {
     CHECK(error(row("a", "Attack", "1", "AddToDrawTop:daze:1") + row("daze", "Status", "", "", "", "Unplayable")).empty(),
           "AddToDrawTop of a card defined later is fine");
 }
-
-// ============================================================
-// Step 5: enemies loader (loader/enemy_loader.hpp, model/enemy_data.hpp).
-// Needs at the top of console_test.cpp:
-//   #include "game/loader/enemy_loader.hpp"
-// and in SECTIONS (after "Card loader"):
-//   {"Enemy loader", test_enemy_loader},
-// Uses error_of, contains, table_of from the earlier sections.
-// ============================================================
 
 namespace enemy_csv {
 
@@ -1360,9 +1487,126 @@ void test_enemy_loader() {
     CHECK(e.empty(), "all cards exist");
 }
 
-// ============================================================
-// Registry of sections: add a new line here for each new test_* function.
-// ============================================================
+
+bool error_of_out_of_range(const std::function<void()>& action) {
+    try {
+        action();
+    } catch (const std::out_of_range&) {
+        return true;
+    }
+    return false;
+}
+
+// ---- fixture data: the starting cards and a few enemies, written like the real files ----
+const char* FIXTURE_CARDS =
+    "id,name,type,rarity,cost,play_condition,effects,after_play,keywords,upgraded_cost,upgraded_effects,upgraded_after_play,notes,owner,locks\n"
+    "strike,Strike,Attack,starter,1,,Hits:1,,,1,Hits:2,,,warrior,\n"
+    "defend,Defend,Skill,starter,1,,GainBlock:1,,,1,GainBlock:2:AnyPlayer,,,warrior,\n"
+    "bash,Bash,Attack,starter,2,,Hits:2|ApplyVulnerable:1,,,2,Hits:4|ApplyVulnerable:1,,,warrior,\n"
+    "impervious,Impervious,Skill,rare,2,,GainBlock:6,exhaust,,,,,,warrior,\n"
+    "daze,Daze,Status,status,,,,,Unplayable|Ethereal|Vanish,,,,,status,\n";
+
+const char* FIXTURE_ENEMIES =
+    "id,name,type,act,base,ascension,mode,hp,behavior,intents,passive_name,passives,recruits,rewards,dice,notes\n"
+    "slime,Slime,enemy,start,,0,,12,single,Hits:2,,,,Coin:1|CardChoice:1,,\n"
+    "cultist,Cultist,enemy,start,,0,,9,single,Hits:1/GainStrength:1,,,,Coin:1,,\n"
+    "gazer,Gazer,enemy,1,,0,,5,single,Area/Hits:1,,,,Coin:1,,\n"
+    "wizard,Wizard,enemy,1,,0,,6,cycle,Text:Charging up...|Area/Hits:3>2,,,,Coin:1,,\n"
+    "guard,Guard,boss,1,,0,AttackMode,40|80|120|160,cycle,Hits:2|Hits:6>DefensiveMode,,,,Coin:3,1|2|3|4|5|6,\n"
+    "guard,,,,,,DefensiveMode,,,Hits:1|Hits:3>AttackMode,,,,,,\n";
+
+void install_test_data() {
+    GameData data;
+    data.cards = load_cards(table_of(FIXTURE_CARDS));
+    data.enemies = load_enemies(table_of(FIXTURE_ENEMIES));
+    install_game_data(std::move(data));
+}
+
+void test_game_data() {
+    // --- the card table is built from the data ---
+    CHECK(card_id("strike") == CardId::Strike && card_id("defend") == CardId::Defend && card_id("bash") == CardId::Bash,
+          "The starting cards keep their ids");
+    const CardDef& strike = get_card_def(CardId::Strike);
+    CHECK(strike.name == "Strike" && strike.key == "strike" && strike.type == CardType::Attack && strike.rarity == Rarity::Starter,
+          "Strike: name, key, type, rarity");
+    CHECK(strike.base.cost == 1 && strike.base.effects.size() == 1 && strike.base.effects[0].amount == 1, "Strike base");
+    CHECK(strike.upgraded.effects[0].amount == 2, "Strike upgraded");
+    const CardDef& defend = get_card_def(CardId::Defend);
+    CHECK(defend.upgraded.effects[0].target == Target::AnyPlayer && defend.base.effects[0].target == Target::Self,
+          "Defend+: Block for any player");
+    const CardDef& bash = get_card_def(CardId::Bash);
+    CHECK(bash.base.cost == 2 && bash.base.effects.size() == 2 && bash.base.effects[1].amount == expect::bash_vulnerable,
+          "Bash comes from the data");
+
+    // other cards are an index into the table
+    const CardId impervious = card_id("impervious");
+    CHECK(static_cast<int>(impervious) == 3 && get_card_def(impervious).key == "impervious", "Other cards are found by their text id");
+    CHECK(get_card_def(impervious).base.after_play == AfterPlay::Exhaust && get_card_def(impervious).rarity == Rarity::Rare,
+          "after_play and rarity are kept");
+    const CardDef& daze = get_card_def(card_id("daze"));
+    CHECK(daze.keywords.unplayable && daze.type == CardType::Status && daze.base.cost_kind == CardCost::Kind::None &&
+              daze.base.effects.empty(),
+          "A status card: Unplayable, no cost, no effects");
+    CHECK(&get_variant(CardInstance{impervious, true}) == &get_card_def(impervious).upgraded, "get_variant still picks the side");
+    CHECK(error_of_out_of_range([] { card_id("ghost"); }), "An unknown card id is an error");
+
+    // --- enemies ---
+    const Enemy slime = make_enemy(enemy_data("slime"));
+    CHECK(slime.name == "Slime" && slime.combatant.hp == 12 && slime.combatant.max_hp == 12, "Enemy name and HP from the data");
+    CHECK(slime.action.size() == 1 && slime.action[0].kind == EffectKind::Hits && slime.action[0].amount == 2 &&
+              slime.action[0].target == Target::TargetedPlayer,
+          "Enemy action is its first intent");
+    const Enemy gazer = make_enemy(enemy_data("gazer"));
+    CHECK(gazer.action.size() == 1 && gazer.action[0].target == Target::AllPlayers, "An Area intent hits every player");
+    const Enemy wizard = make_enemy(enemy_data("wizard"));
+    CHECK(wizard.action.size() == 1 && wizard.action[0].kind == EffectKind::Text, "A cycle starts with its first step");
+    const Enemy guard = make_enemy(enemy_data("guard"));
+    CHECK(guard.combatant.hp == 40 && guard.action[0].amount == 2, "The first mode and the HP for 1 player");
+    CHECK(error_of_out_of_range([] { enemy_data("ghost"); }), "An unknown enemy id is an error");
+
+    // --- an enemy attacks with the data's action ---
+    std::vector<Player> one = {make_warrior()};
+    std::vector<Enemy> foes = {make_enemy(enemy_data("slime"))};
+    const int full = one[0].combatant.hp;
+    enemy_turn(one, foes);
+    CHECK(one[0].combatant.hp == full - 2, "A data enemy hits the targeted player");
+
+    // --- the starting cards must come first ---
+    std::vector<CardData> cards = load_cards(table_of(FIXTURE_CARDS));
+    check_starter_cards(cards);
+    std::swap(cards[0], cards[1]);
+    std::string e;
+    try {
+        check_starter_cards(cards);
+    } catch (const std::invalid_argument& error) {
+        e = error.what();
+    }
+    CHECK(contains(e, "card 1") && contains(e, "\"strike\"") && contains(e, "starting cards"), "Starting cards in the wrong order");
+    cards.resize(2);
+    e.clear();
+    try {
+        check_starter_cards(cards);
+    } catch (const std::invalid_argument& error) {
+        e = error.what();
+    }
+    CHECK(contains(e, "card 1") || contains(e, "card 3"), "Too few cards");
+
+    // a refused install leaves the old data in place
+    GameData bad;
+    bad.cards = cards;
+    bool refused = false;
+    try {
+        install_game_data(bad);
+    } catch (const std::invalid_argument&) {
+        refused = true;
+    }
+    CHECK(refused && card_id("strike") == CardId::Strike && game_data().cards.size() == 5, "A bad install changes nothing");
+
+    // --- reading the data folder ---
+    e = error_of([] { read_game_data("/definitely/not/here"); });
+    CHECK(contains(e, "cards.csv") && contains(e, "cannot open file"), "A missing data folder names the file");
+}
+
 const framework::Section SECTIONS[] = {
     {"Cards", test_cards},
     {"Combatants", test_combatants},
@@ -1370,6 +1614,7 @@ const framework::Section SECTIONS[] = {
     {"Rules", test_rules},
     {"Targeting", test_targeting},
     {"Effects", test_effects},
+    {"Statuses", test_statuses},
     {"Play", test_play},
     {"Turn", test_turn},
     {"Csv", test_csv},
@@ -1378,13 +1623,22 @@ const framework::Section SECTIONS[] = {
     {"Row reader", test_row_reader},
     {"Card Loader", test_card_loader},
     {"Enemies Loader", test_enemy_loader},
+    {"Game Data", test_game_data},
 };
 
 int main(int argc, char** argv) {
-    if (argc > 1 && std::strcmp(argv[1], "--cards") == 0) {
+    if (argc > 1 && std::strcmp(argv[1], "--cards") == 0) {  // the real cards of DATA_DIR
+        try {
+            install_game_data(read_game_data(DATA_DIR));
+        } catch (const std::exception& error) {
+            std::cout << "Cannot load the game data from " << DATA_DIR << ":\n  " << error.what() << "\n";
+            return 1;
+        }
         dump_cards();
         return 0;
     }
+
+    install_test_data();
 
     std::vector<framework::Result> results;
     for (const framework::Section& section : SECTIONS) {

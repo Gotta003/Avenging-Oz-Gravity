@@ -15,6 +15,12 @@
 #include "game/rules/targeting.hpp"
 #include "game/view/text.hpp"
 #include "game/rules/turn.hpp"
+#include "game/loader/game_loader.hpp"
+#include "game/model/game_data.hpp"
+
+#ifndef DATA_DIR
+#define DATA_DIR "data"
+#endif
 
 namespace {
     void print_hand(const Player& player) {
@@ -40,6 +46,9 @@ namespace {
         }
         if (c.vulnerable>0) {
             std::cout << "  Vulnerable " << c.vulnerable;
+        }
+        if (c.weak>0) {
+            std::cout << "  Weak " << c.weak;
         }
     }
 
@@ -184,8 +193,16 @@ int main(int argc, char** argv) {
     }
     std::cout << "Seed: " << seed << std::endl;
     std::mt19937 rng(seed);
+    try {
+        install_game_data(read_game_data(DATA_DIR));
+    }
+    catch (const std::exception& error) {
+        std::cout << "Cannot load the game data from " << DATA_DIR << ":\n " << error.what() << "\n";
+        return 1;
+    }
+
     std::vector<Player> players={make_warrior()};
-    std::vector<Enemy> enemies={make_slime()};
+    std::vector<Enemy> enemies={make_enemy(enemy_data("cultist_start"))};
     for (Player& player : players) {
         player.deck.shuffle_draw_pile(rng);
     }

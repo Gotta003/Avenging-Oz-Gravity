@@ -1,14 +1,18 @@
 #pragma once
 #include <string>
 #include <vector>
+#include "game/model/card_data.hpp"
+#include "game/model/card_type.hpp"
 #include "game/model/effect.hpp"
 
-enum class CardType {Attack, Skill, Power, Status, Curse};
 enum class CardId {Strike, Defend, Bash};
 
 struct CardVariant {
-    int cost;
+    int cost=0;
     std::vector<Effect> effects;
+    CardCost::Kind cost_kind=CardCost::Kind::Fixed;
+    AfterPlay after_play=AfterPlay::Discard;
+    std::vector<EffectList> alternatives;
 };
 
 struct CardDef {
@@ -17,6 +21,10 @@ struct CardDef {
     CardType type;
     CardVariant base;
     CardVariant upgraded;
+    std::string key={};
+    Rarity rarity=Rarity::None;
+    Keywords keywords={};
+    PlayCondition play_condition=PlayCondition::None;
 };
 
 struct CardInstance {

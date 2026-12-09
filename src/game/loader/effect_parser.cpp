@@ -295,8 +295,9 @@ namespace {
     bool target_allowed(EffectKind kind, Target target, EffectOwner owner) {
         const bool card=(owner==EffectOwner::Card);
         switch (kind) {
-            case EffectKind::Hits:
             case EffectKind::Damage:
+                return card ? in(target, {Target::SingleEnemy, Target::AnyRow, Target::AllEnemies, Target::Attackers, Target::Self}) : in(target, {Target::TargetedPlayer, Target::AllPlayers});
+            case EffectKind::Hits:
             case EffectKind::ApplyVulnerable:
             case EffectKind::ApplyWeak:
                 return card ? in(target, {Target::SingleEnemy, Target::AnyRow, Target::AllEnemies, Target::Attackers})

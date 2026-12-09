@@ -1,7 +1,7 @@
 #pragma once
 #include <string>
 #include <vector>
-#include "game/model/card.hpp"
+#include "game/model/card_type.hpp"
 #include "game/model/effect.hpp"
 
 enum class Rarity {None, Starter, Common, Uncommon, Rare, Status};

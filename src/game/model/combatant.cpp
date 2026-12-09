@@ -10,9 +10,30 @@ Player make_warrior() {
 }
 
 Enemy make_enemy(const std::string& name, int hp, std::vector<Effect> action) {
-    return Enemy{{hp, hp, 0}, name, std::move(action)};
+    Combatant combatant{hp, hp, 0};
+    combatant.block_cap=NO_BLOCK_LIMIT;
+    return Enemy{combatant, name, std::move(action)};
 }
 
-Enemy make_slime() {
-    return make_enemy("Slime", 12, {{EffectKind::Hits, 2, Target::AnyPlayer}});
+Enemy make_enemy(const EnemyData& data) {
+    const EnemyMode& mode=data.modes.front();
+    const Intent* first=nullptr;
+    if (!mode.steps.empty()) {
+        first=&mode.steps.front().intent;
+    }
+    else if (!mode.layouts.empty() && !mode.layouts.front().empty()) {
+        first=&mode.layouts.front().front();
+    }
+    std::vector<Effect> action;
+    if (first!=nullptr) {
+        action=first->effects;
+        if (first->area) {
+            for (Effect& effect : action) {
+                if (effect.target==Target::TargetedPlayer) {
+                    effect.target=Target::AllPlayers;
+                }
+            }
+        }
+    }
+    return make_enemy(data.name, data.hp.front(), std::move(action));
 }

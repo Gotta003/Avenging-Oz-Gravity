@@ -1,0 +1,18 @@
+#pragma once
+#include <string>
+#include <vector>
+#include "game/model/card.hpp"
+#include "game/model/card_data.hpp"
+#include "game/model/enemy_data.hpp"
+
+struct GameData {
+    std::vector<CardData> cards;
+    std::vector<EnemyData> enemies;
+};
+
+void check_starter_cards(const std::vector<CardData>& cards);
+void install_game_data(GameData data);
+const GameData& game_data();
+const std::vector<CardDef>& installed_card_defs();
+CardId card_id(const std::string& key);
+const EnemyData& enemy_data(const std::string& id);

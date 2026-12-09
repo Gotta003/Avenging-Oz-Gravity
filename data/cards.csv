@@ -61,5 +61,5 @@ uppercut,Uppercut,Attack,rare,2,,Hits:3|ApplyVulnerable:1|ApplyWeak:1,,,,Hits:3|
 warcry,Warcry,Skill,common,0,,Draw:2|FromHandToTop:1,exhaust,,,Draw:3|FromHandToTop:1,,,warrior,
 whirlwind,Whirlwind,Attack,uncommon,X,,XxHits:1:AnyRow,,,,X+1xHits:1:AnyRow,,,warrior,
 wild_strike,Wild Strike,Attack,common,1,,Hits:3|Daze:1,,,,Hits:4|Daze:1,,,warrior,
-fire,Fire,Status,status,,,,,Unplayable|Ethereal|Vanish,,,,created by enemies,status,
-status,Status,Status,status,,,,,Unplayable|Ethereal|Vanish,,,,created by enemies,status,
+fire,Fire,Status,status,,,EndOfTurn>Damage:1:Self,,Unplayable|Vanish,,,,created by enemies; end of turn: take 1 damage if in hand,status,
+status,Status,Status,status,1,,,exhaust,Vanish,,,,created by enemies; playable for 1 Energy: no effect; exhausts back to the Status deck,status,

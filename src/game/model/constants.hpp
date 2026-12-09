@@ -3,8 +3,11 @@
 inline constexpr int START_ENERGY=3;
 inline constexpr int DRAW_COUNT=5;
 inline constexpr int MAX_ENERGY=6;
-inline constexpr int MAX_BLOCK=10;
+inline constexpr int MAX_BLOCK=20;
 inline constexpr int MAX_VULNERABILITY=3;
+inline constexpr int NO_BLOCK_LIMIT=1000000;
+inline constexpr int MAX_STRENGTH=8;
+inline constexpr int MAX_WEAK=3;
 
 // Warrior stats
 inline constexpr int WARRIOR_MAX_HP=10;
