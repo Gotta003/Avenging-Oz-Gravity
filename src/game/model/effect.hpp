@@ -61,3 +61,5 @@ struct Effect {
     std::string target_id={};
     bool operator==(const Effect&) const=default;
 };
+
+using EffectList=std::vector<Effect>;

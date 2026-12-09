@@ -8,6 +8,8 @@ const char* text_of(CardType type) {
         case CardType::Attack: return "Attack";
         case CardType::Skill: return "Skill";
         case CardType::Power: return "Power";
+        case CardType::Status: return "Status";
+        case CardType::Curse: return "Curse";
     }
     return "?";
 }
@@ -135,6 +137,7 @@ namespace {
             case Target::TargetedPlayer: return "the targeted player";
             case Target::AnyRow:         return "a row";
             case Target::Attackers:      return "the attackers";
+            case Target::EnemyId:        return "the enemies with that id";
         }
         return "?";
     }

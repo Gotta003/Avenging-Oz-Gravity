@@ -3,7 +3,7 @@
 #include <vector>
 #include "game/model/effect.hpp"
 
-enum class CardType {Attack, Skill, Power};
+enum class CardType {Attack, Skill, Power, Status, Curse};
 enum class CardId {Strike, Defend, Bash};
 
 struct CardVariant {

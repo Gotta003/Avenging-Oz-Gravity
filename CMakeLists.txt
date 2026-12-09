@@ -28,6 +28,7 @@ add_library(game_core STATIC
 		src/game/loader/effect_parser.cpp
 		src/game/loader/row_reader.cpp
 		src/game/loader/effect_list.cpp
+		src/game/loader/card_loader.cpp
 )
 target_include_directories(game_core PUBLIC src)
 
@@ -39,3 +40,7 @@ target_link_libraries(console_test PRIVATE game_core)
 
 add_executable(console_game src/console_game.cpp)
 target_link_libraries(console_game PRIVATE game_core)
+
+add_executable(check_data src/check_data.cpp)
+target_link_libraries(check_data PRIVATE game_core)
+target_compile_definitions(check_data PRIVATE DATA_DIR="${CMAKE_SOURCE_DIR}/data")

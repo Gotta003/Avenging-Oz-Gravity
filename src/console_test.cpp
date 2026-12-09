@@ -29,6 +29,8 @@
 #include "game/view/text.hpp"
 #include "game/loader/effect_list.hpp"
 #include "game/loader/row_reader.hpp"
+#include "game/loader/card_loader.hpp"
+#include "game/model/card_data.hpp"
 
 // ============================================================
 // Values the tests expect from the rules of the game.
@@ -1033,6 +1035,123 @@ void test_row_reader() {
     CHECK(logic, "Asking for a column that is not in the header is a bug (logic_error)");
 }
 
+namespace card_csv {
+
+const char* HEADER =
+    "id,name,type,rarity,cost,play_condition,effects,after_play,keywords,"
+    "upgraded_cost,upgraded_effects,upgraded_after_play,notes,owner,locks\n";
+
+// One row; the arguments are the columns that matter for the checks (the others stay empty).
+std::string row(const std::string& id, const std::string& type, const std::string& cost,
+                const std::string& effects, const std::string& after_play = "",
+                const std::string& keywords = "", const std::string& upgraded_cost = "",
+                const std::string& upgraded_effects = "", const std::string& upgraded_after_play = "",
+                const std::string& locks = "") {
+    return id + "," + id + "," + type + ",common," + cost + ",," + effects + "," + after_play + "," + keywords + "," +
+           upgraded_cost + "," + upgraded_effects + "," + upgraded_after_play + ",,warrior," + locks + "\n";
+}
+
+std::vector<CardData> load(const std::string& rows) {
+    return load_cards(table_of(std::string(HEADER) + rows));
+}
+
+std::string error(const std::string& rows) {
+    return error_of([&] { load(rows); });
+}
+
+}  // namespace card_csv
+
+void test_card_loader() {
+    using namespace card_csv;
+
+    // --- a normal card ---
+    std::vector<CardData> cards = load(row("bash", "Attack", "2", "Hits:2|ApplyVulnerable:1", "", "", "", "Hits:4|ApplyVulnerable:1"));
+    CHECK(cards.size() == 1 && cards[0].id == "bash" && cards[0].type == CardType::Attack, "id and type");
+    CHECK(cards[0].rarity == Rarity::Common && cards[0].owner == "warrior" && cards[0].line == 2, "rarity, owner, line");
+    CHECK(cards[0].base.cost.kind == CardCost::Kind::Fixed && cards[0].base.cost.amount == 2, "fixed cost");
+    CHECK(cards[0].base.alternatives.size() == 1 && cards[0].base.alternatives[0].size() == 2, "two effects, one alternative");
+    CHECK(cards[0].base.after_play == AfterPlay::Discard, "after_play defaults to discard");
+
+    // --- the upgraded side is complete ---
+    CHECK(cards[0].upgraded.cost == cards[0].base.cost, "upgraded cost copied from the base");
+    CHECK(cards[0].upgraded.alternatives[0][0].amount.value() == 4, "upgraded effects replace the base ones");
+    cards = load(row("defend", "Skill", "1", "GainBlock:1", "exhaust"));
+    CHECK(cards[0].upgraded.alternatives == cards[0].base.alternatives, "empty upgraded_effects = same as base");
+    CHECK(cards[0].upgraded.after_play == AfterPlay::Exhaust && cards[0].base.after_play == AfterPlay::Exhaust,
+          "empty upgraded_after_play = same as base");
+    cards = load(row("c", "Skill", "1", "GainBlock:1", "exhaust", "", "0", "", "discard"));
+    CHECK(cards[0].upgraded.cost.amount == 0 && cards[0].upgraded.after_play == AfterPlay::Discard &&
+              cards[0].base.after_play == AfterPlay::Exhaust,
+          "upgrade can lower the cost and remove Exhaust");
+
+    // --- alternatives, X cost, keywords, status ---
+    cards = load(row("iron_wave", "Skill", "1", "GainBlock:1|Hits:1#GainBlock:1:AnyPlayer"));
+    CHECK(cards[0].base.alternatives.size() == 2, "'#' makes two alternatives");
+    cards = load(row("whirl", "Attack", "X", "XxHits:1:AllEnemies"));
+    CHECK(cards[0].base.cost.kind == CardCost::Kind::X, "cost X");
+    cards = load(row("daze", "Status", "", "", "", "Unplayable|Ethereal|Vanish"));
+    CHECK(cards[0].keywords.unplayable && cards[0].keywords.ethereal && cards[0].keywords.vanish &&
+              cards[0].base.cost.kind == CardCost::Kind::None && cards[0].base.alternatives.empty(),
+          "Unplayable status without cost or effects");
+    cards = load(row("a", "Attack", "1", "Hits:1", "", "Ethereal", "", "", "", "2"));
+    CHECK(cards[0].keywords.ethereal && !cards[0].keywords.vanish && cards[0].lock == 2, "keywords and lock");
+    cards = load(row("p", "Power", "1", "OnExhaust>Damage:1:AnyRow"));
+    CHECK(cards[0].type == CardType::Power, "Power");
+
+    // --- two rows ---
+    cards = load(row("a", "Attack", "1", "Hits:1") + row("b", "Skill", "1", "GainBlock:1"));
+    CHECK(cards.size() == 2 && cards[1].id == "b" && cards[1].line == 3, "several rows keep their order and line");
+
+    // --- header errors ---
+    std::string e = error_of([] { load_cards(table_of("id,name\na,A\n")); });
+    CHECK(contains(e, "missing column"), "Missing columns are reported");
+    e = error_of([] {
+        load_cards(table_of(std::string("id,name,type,rarity,cost,play_condition,effects,after_play,keywords,upgraded_cost,"
+                                        "upgraded_effects,upgraded_after_play,notes,owner,locks,extra\n")));
+    });
+    CHECK(contains(e, "unknown column") && contains(e, "extra"), "Unknown column");
+
+    // --- row errors: each names the line and the column ---
+    e = error(row("a", "Attack", "1", "Hits:1") + row("a", "Skill", "1", "GainBlock:1"));
+    CHECK(contains(e, "t.csv:3:") && contains(e, "column \"id\"") && contains(e, "duplicate id") && contains(e, "line 2"),
+          "Duplicate id names both lines");
+    e = error(row("Bad Id", "Attack", "1", "Hits:1"));
+    CHECK(contains(e, "column \"id\"") && contains(e, "bad id"), "Bad id");
+    e = error(row("a", "Spell", "1", "Hits:1"));
+    CHECK(contains(e, "column \"type\"") && contains(e, "unknown card type"), "Unknown type");
+    e = error(row("a", "Attack", "", "Hits:1"));
+    CHECK(contains(e, "column \"cost\"") && contains(e, "must not be empty"), "Missing cost");
+    e = error(row("a", "Attack", "one", "Hits:1"));
+    CHECK(contains(e, "column \"cost\"") && contains(e, "bad cost"), "Bad cost");
+    e = error(row("a", "Status", "1", "", "", "Unplayable"));
+    CHECK(contains(e, "column \"cost\"") && contains(e, "Unplayable card has no cost"), "Unplayable with a cost");
+    e = error(row("a", "Attack", "1", "Hits:1", "", "Sticky"));
+    CHECK(contains(e, "column \"keywords\"") && contains(e, "unknown keyword"), "Unknown keyword");
+    e = error(row("a", "Attack", "1", "Hits:1", "", "Ethereal|Ethereal"));
+    CHECK(contains(e, "repeated keyword"), "Repeated keyword");
+    e = error(row("a", "Attack", "1", "Hits:1", "banish"));
+    CHECK(contains(e, "column \"after_play\"") && contains(e, "unknown after_play"), "Unknown after_play");
+    e = error(row("p", "Power", "1", "StartOfTurn>Draw:1", "exhaust"));
+    CHECK(contains(e, "column \"after_play\"") && contains(e, "Power has no after_play"), "Power with after_play");
+    e = error(row("a", "Attack", "1", "Hits:1", "", "", "", "", "", "4"));
+    CHECK(contains(e, "column \"locks\"") && contains(e, "bad lock"), "Bad lock");
+    e = error(row("a", "Attack", "1", "Hit:1"));
+    CHECK(contains(e, "t.csv:2:") && contains(e, "column \"effects\"") && contains(e, "unknown effect kind"),
+          "Effect errors name the column");
+    e = error(row("a", "Attack", "1", "Hits:1", "", "", "", "Hits:2|"));
+    CHECK(contains(e, "column \"upgraded_effects\"") && contains(e, "empty effect"), "Upgraded effect errors too");
+    e = error(row("a", "Attack", "1", "XxHits:1"));
+    CHECK(contains(e, "column \"effects\"") && contains(e, "needs a card with cost X"), "X without an X cost");
+    e = error(row("a", "Attack", "1", "Hits:1", "", "", "", "XxHits:1"));
+    CHECK(contains(e, "column \"upgraded_effects\"") && contains(e, "cost X"), "X in the upgraded effects");
+    e = error(row("a", "Attack", "X", "IfLostHP>Cost:0"));
+    CHECK(contains(e, "needs a card with a fixed cost"), "Cost on an X-cost card");
+    e = error(row("a", "Attack", "1", "AddToDrawTop:ghost:1"));
+    CHECK(contains(e, "t.csv:2:") && contains(e, "unknown card \"ghost\""), "AddToDrawTop of a missing card");
+    CHECK(error(row("a", "Attack", "1", "AddToDrawTop:daze:1") + row("daze", "Status", "", "", "", "Unplayable")).empty(),
+          "AddToDrawTop of a card defined later is fine");
+}
+
 // ============================================================
 // Registry of sections: add a new line here for each new test_* function.
 // ============================================================
@@ -1049,6 +1168,7 @@ const framework::Section SECTIONS[] = {
     {"Effect parser", test_effect_parser},
     {"Effect list", test_effect_list},
     {"Row reader", test_row_reader},
+    {"Card Loader", test_card_loader},
 };
 
 int main(int argc, char** argv) {
