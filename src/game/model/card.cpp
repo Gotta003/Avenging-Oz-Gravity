@@ -3,7 +3,7 @@
 //
 #include "game/model/card.hpp"
 #include <cassert>
-
+#include <cstddef>
 #include "game/model/game_data.hpp"
 
 const CardDef& get_card_def(CardId id) {
@@ -20,4 +20,9 @@ const CardVariant& get_variant(const CardInstance& card) {
         return def.upgraded;
     }
     return def.base;
+}
+
+const std::vector<Effect>& card_effects(const CardInstance& card) {
+    const CardVariant& variant= get_variant(card);
+    return card.alt<variant.alternatives.size() ? variant.alternatives[card.alt] : variant.effects;
 }

@@ -1,6 +1,7 @@
 #pragma once
 #include <string>
 #include <vector>
+#include <cstddef>
 #include "game/model/card_data.hpp"
 #include "game/model/card_type.hpp"
 #include "game/model/effect.hpp"
@@ -30,7 +31,9 @@ struct CardDef {
 struct CardInstance {
     CardId id;
     bool upgraded=false;
+    size_t alt=0;
 };
 
 const CardDef& get_card_def(CardId id);
 const CardVariant& get_variant(const CardInstance& card);
+const std::vector<Effect>& card_effects(const CardInstance& card);

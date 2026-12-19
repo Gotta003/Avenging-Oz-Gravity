@@ -11,4 +11,4 @@ void lose_strength(Combatant& target, int amount);
 void double_strength(Combatant& target);
 void apply_vulnerable(Combatant& target, int amount);
 void apply_weak(Combatant& target, int amount);
-void resolve_attack(Combatant& attacker, Combatant& target, int base_hits);
+void resolve_attack(Combatant& attacker, Combatant& target, int base_hits, bool use_strength=true);

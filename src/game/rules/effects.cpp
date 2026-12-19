@@ -1,18 +1,25 @@
 //
 // Created by gotta-franco on 12/4/26.
 //
+#include <algorithm>
+#include <functional>
+#include <utility>
+#include <string>
+#include "game/rules/amounts.hpp"
 #include "game/rules/effects.hpp"
+#include "game/model/constants.hpp"
+#include "game/model/game_data.hpp"
 #include "game/rules/rules.hpp"
 #include "game/rules/targeting.hpp"
 
-void apply_effect(const Effect& effect, Combatant& source, const std::vector<Combatant*>& targets) {
+void apply_effect(const Effect& effect, Combatant& source, const std::vector<Combatant*>& targets, bool use_strength) {
     if (effect.kind==EffectKind::Hits) {
         if (targets.empty()) {
             return;
         }
         const bool was_weak=source.weak>0;
         for (Combatant* target : targets) {
-            resolve_attack(source, *target, effect.amount.value());
+            resolve_attack(source, *target, effect.amount.value(), use_strength);
         }
         if (was_weak) {
             --source.weak;
@@ -59,6 +66,7 @@ void apply_effect(const Effect& effect, Combatant& source, const std::vector<Com
             case EffectKind::AddToDrawTop:
             case EffectKind::Exhaust:
             case EffectKind::ExhaustHand:
+                break;
             case EffectKind::PickFromExhaust:
             case EffectKind::PickFromDiscardToTop:
             case EffectKind::FromHandToTop:
@@ -83,14 +91,336 @@ void apply_effect(const Effect& effect, Combatant& source, const std::vector<Com
     }
 }
 
+namespace {
+    Player* player_of(const Combatant* combatant, std::vector<Player>& players) {
+        for (Player& player : players) {
+            if (&player.combatant==combatant) {
+                return &player;
+            }
+        }
+        return nullptr;
+    }
+
+    bool acts_on_cards_or_energy(EffectKind kind) {
+        switch (kind) {
+            case EffectKind::GainEnergy:
+            case EffectKind::Draw:
+            case EffectKind::BlockDraw:
+            case EffectKind::AddToDrawTop:
+            case EffectKind::AddToDiscardTop:
+            case EffectKind::Exhaust:
+            case EffectKind::ExhaustHand:
+            case EffectKind::PickFromExhaust:
+            case EffectKind::PickFromDiscardToTop:
+            case EffectKind::FromHandToTop:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    int exhaust_hand_cards(Player& player, std::vector<std::size_t> indexes) {
+        std::sort(indexes.begin(), indexes.end());
+        std::vector<CardInstance> cards;
+        for (auto it=indexes.rbegin(); it!=indexes.rend(); ++it) {
+            cards.push_back(player.deck.take_from_hand(*it));
+        }
+        for (auto it=cards.rbegin(); it!=cards.rend(); ++it) {
+            player.deck.exhaust(*it);
+        }
+        return static_cast<int>(cards.size());
+    }
+
+    int exhaust_chosen(Player& player, int amount, const Env& env) {
+        const std::size_t hand_size=player.deck.hand().size();
+        const std::size_t count=std::min(static_cast<std::size_t>(std::max(amount, 0)), hand_size);
+        if (count==0) {
+            return 0;
+        }
+        std::vector<std::size_t> indexes;
+        if (count==hand_size) {
+            for (std::size_t i=0; i<hand_size; ++i) {
+                indexes.push_back(i);
+            }
+        }
+        else {
+            indexes=env.choose_cards(player, count);
+            std::vector<std::size_t> sorted=indexes;
+            std::sort(sorted.begin(), sorted.end());
+            const bool valid=sorted.size()==count && sorted.back()<hand_size && std::adjacent_find(sorted.begin(), sorted.end())==sorted.end();
+            if (!valid) {
+                indexes.clear();
+                for (std::size_t i=0; i<count; i++) {
+                    indexes.push_back(i);
+                }
+            }
+        }
+        return exhaust_hand_cards(player, indexes);
+    }
+
+    int exhaust_whole_hand(Player& player, const std::string& filter) {
+        std::vector<std::size_t> indexes;
+        const std::vector<CardInstance>& hand=player.deck.hand();
+        for (std::size_t i=0; i<hand.size(); ++i) {
+            if (filter.empty() || get_card_def(hand[i].id).type!=CardType::Attack) {
+                indexes.push_back(i);
+            }
+        }
+        return exhaust_hand_cards(player, indexes);
+    }
+
+    std::size_t choose_in_pile(const Player& player, Pile pile, std::size_t size, const Env& env) {
+        if(size<=1 || !env.choose_pile_card) {
+            return size-1;
+        }
+        const std::size_t index=env.choose_pile_card(player, pile);
+        return index<size ? index : size-1;
+    }
+
+    void hand_to_top(Player& player, int amount, const Env& env) {
+        const std::size_t hand_size=player.deck.hand().size();
+        const std::size_t count=std::min(static_cast<std::size_t>(std::max(amount, 0)), hand_size);
+        if(count==0) {
+            return;
+        }
+        std::vector<std::size_t> chosen;
+        if(count==hand_size) {
+            for(std::size_t i=0; i<hand_size; ++i) {
+                chosen.push_back(i);
+            }
+        }
+        else {
+            chosen=env.choose_cards ? env.choose_cards(player, count) : choose_first_cards(player, count);
+            std::vector<std::size_t> sorted=chosen;
+            std::sort(sorted.begin(), sorted.end());
+            const bool valid=chosen.size()==count && sorted.back()<hand_size && std::adjacent_find(sorted.begin(), sorted.end())==sorted.end();
+            if(!valid) {
+                chosen=choose_first_cards(player, count);
+            }
+        }
+        std::vector<std::size_t> descending=chosen;
+        std::sort(descending.begin(), descending.end(), std::greater<std::size_t>());
+        std::vector<std::pair<std::size_t, CardInstance>> taken;
+        for(std::size_t index : descending) {
+            taken.emplace_back(index, player.deck.take_from_hand(index));
+        }
+        for(auto it=chosen.rbegin(); it!=chosen.rend(); ++it) {
+            for(const auto& entry : taken) {
+                if(entry.first==*it) {
+                    player.deck.add_to_draw_top(entry.second);
+                }
+            }
+        }
+    }
+
+    void apply_player_effect(const Effect& effect, Player& player, const Env& env) {
+        const int amount=effect.amount.value();
+        switch (effect.kind) {
+            case EffectKind::GainEnergy:
+                player.energy=std::min(player.energy+amount, MAX_ENERGY);
+                break;
+            case EffectKind::Draw:
+                if (!player.draw_blocked) {
+                    player.deck.draw(amount, env.rng);
+                }
+                break;
+            case EffectKind::BlockDraw:
+                player.draw_blocked=true;
+                break;
+            case EffectKind::AddToDrawTop:
+                for (int i=0; i<amount; ++i) {
+                    player.deck.add_to_draw_top(CardInstance{card_id(effect.text)});
+                }
+                break;
+            case EffectKind::AddToDiscardTop:
+                for (int i=0; i<amount; ++i) {
+                    player.deck.add_to_discard(CardInstance{card_id(effect.text)});
+                }
+                break;
+            case EffectKind::Exhaust:
+                exhaust_chosen(player, amount, env);
+                break;
+            case EffectKind::ExhaustHand:
+                exhaust_whole_hand(player, effect.text);
+                break;
+            case EffectKind::PickFromDiscardToTop: {
+                const std::size_t size=player.deck.discard_pile().size();
+                if(size==0) {
+                    break;
+                }
+                player.deck.add_to_draw_top(player.deck.take_from_discard(choose_in_pile(player, Pile::Discard, size, env)));
+                break;
+            }
+            case EffectKind::PickFromExhaust: {
+                const std::size_t size=player.deck.exhaust_pile().size();
+                if(size==0) {
+                    break;
+                }
+                player.deck.add_to_hand(player.deck.take_from_exhaust(choose_in_pile(player, Pile::Exhaust, size, env)));
+                break;
+            }
+            case EffectKind::FromHandToTop:
+                hand_to_top(player, amount, env);
+                break;
+            default:
+                break;
+        }
+    }
+
+    bool runs_now(const Effect& effect, const Combatant& source, bool killed) {
+        switch(effect.prefix) {
+            case Prefix::None: return true;
+            case Prefix::IfKill: return killed;
+            case Prefix::IfLostHP: return source.lost_hp;
+            default: return false;
+        }
+    }
+
+    void apply_player_effect(const Effect& effect, Player& player, const Env& env, int& exhausted) {
+        const int amount=effect.amount.value();
+        switch (effect.kind) {
+            case EffectKind::GainEnergy:
+                player.energy=std::min(player.energy+amount, MAX_ENERGY);
+                break;
+            case EffectKind::Draw:
+                if(!player.draw_blocked) {
+                    player.deck.draw(amount, env.rng);
+                }
+                break;
+            case EffectKind::BlockDraw:
+                player.draw_blocked=true;
+                break;
+            case EffectKind::AddToDrawTop:
+                for(int i=0; i<amount; ++i) {
+                    player.deck.add_to_draw_top(CardInstance{card_id(effect.text)});
+                }
+                break;
+            case EffectKind::AddToDiscardTop:
+                for(int i=0; i<amount; ++i) {
+                    player.deck.add_to_discard(CardInstance{card_id(effect.text)});
+                }
+                break;
+            case EffectKind::Exhaust:
+                exhausted+= exhaust_chosen(player, amount, env);
+                break;
+            case EffectKind::ExhaustHand:
+                exhausted+= exhaust_whole_hand(player, effect.text);
+                break;
+            case EffectKind::PickFromDiscardToTop: {
+                const std::size_t size=player.deck.discard_pile().size();
+                if(size==0) {
+                    break;
+                }
+                player.deck.add_to_draw_top(player.deck.take_from_discard(choose_in_pile(player, Pile::Discard, size, env)));
+                break;
+            }
+            case EffectKind::PickFromExhaust: {
+                const std::size_t size=player.deck.exhaust_pile().size();
+                if(size==0) {
+                    break;
+                }
+                player.deck.add_to_hand(player.deck.take_from_exhaust(choose_in_pile(player, Pile::Exhaust, size, env)));
+                break;
+            }
+            case EffectKind::FromHandToTop:
+                hand_to_top(player, amount, env);
+                break;
+            default:
+                break;
+        }
+    }
+} //namespace
+
+static void play_top_card_free(Player& player, std::vector<Player>& players, std::vector<Enemy>& enemies, const Env& env) {
+    CardInstance card;
+    if(!player.deck.take_top_card(env.rng, card)) {
+        return;
+    }
+    const CardDef& def=get_card_def(card.id);
+    const CardVariant& variant=get_variant(card);
+    int target=-1;
+    for(const Effect& effect : variant.effects) {
+        if(!needs_target_choice(effect.target)) {
+            continue;
+        }
+        if(effect.target==Target::AnyPlayer) {
+            for(std::size_t i=0; i<players.size(); ++i) {
+                if(&players[i]==&player) {
+                    target=static_cast<int>(i);
+                }
+            }
+        }
+        else {
+            for(std::size_t i=0; i<enemies.size(); ++i) {
+                if(enemies[i].combatant.hp>0) {
+                    target=static_cast<int>(i);
+                    break;
+                }
+            }
+        }
+        break;
+    }
+    if(!def.keywords.unplayable) {
+        apply_effects(variant.effects, player.combatant, players, enemies, target, env);
+    }
+    if(def.type==CardType::Power) {
+        player.deck.add_to_discard(card);
+    }
+    else {
+        player.deck.exhaust(card);
+    }
+}
+
 void apply_effects(
     const std::vector<Effect>& effects,
     Combatant& source,
     std::vector<Player>& players,
     std::vector<Enemy>& enemies,
-    int chosen_index) {
+    int chosen_index,
+    const Env& env,
+    int x
+) {
+    AmountContext context;
+    context.player= player_of(&source, players);
+    context.source=&source;
+    context.players=static_cast<int>(players.size());
+    context.x=x;
+    bool killed=false;
     for (const Effect& effect : effects) {
-        std::vector<Combatant*> targets=resolve_targets(effect.target, source, players, enemies, chosen_index);
-        apply_effect(effect, source, targets);
+        if(effect.kind==EffectKind::Cost) {
+            continue;
+        }
+        if(!runs_now(effect, source, killed)) {
+            continue;
+        }
+        const int repeat= evaluate(effect.repeat, context);
+        for(int turn=0; turn<repeat; ++turn) {
+            std::vector<Combatant*> targets=resolve_targets(effect.target, source, players, enemies, chosen_index);
+            Effect now=effect;
+            now.amount=Amount(evaluate(effect.amount, context));
+            now.repeat=1;
+            if(effect.kind==EffectKind::DrawPlayNoCost) {
+                if(Player* player=player_of(&source, players)) {
+                    play_top_card_free(*player, players, enemies, env);
+                }
+            }
+            else if(acts_on_cards_or_energy(effect.kind)) {
+                for(Combatant* target : targets) {
+                    if(Player* player= player_of(target, players)) {
+                        apply_player_effect(now, *player, env, context.exhausted);
+                    }
+                }
+            }
+            else {
+                apply_effect(now, source, targets, !uses_strength(effect.amount));
+                if(effect.kind==EffectKind::Hits) {
+                    for(const Combatant* target : targets) {
+                        if(target->hp<=0) {
+                            killed=true;
+                        }
+                    }
+                }
+            }
+        }
     }
 }

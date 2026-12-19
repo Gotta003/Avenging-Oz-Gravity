@@ -11,8 +11,13 @@ public:
     void draw(int count, std::mt19937& rng);
     void discard_hand();
     CardInstance take_from_hand(std::size_t index);
+    CardInstance take_from_discard(std::size_t index);
+    CardInstance take_from_exhaust(std::size_t index);
+    void add_to_hand(const CardInstance& card);
+    bool take_top_card(std::mt19937 rng, CardInstance& out);
     void add_to_discard(const CardInstance& card);
-
+    void add_to_draw_top(const CardInstance& card);
+    void exhaust(const CardInstance& card);
     //Functions for tests and UI
     const std::vector<CardInstance>& draw_pile() const;
     const std::vector<CardInstance>& hand() const;

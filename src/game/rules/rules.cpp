@@ -26,6 +26,9 @@ void take_damage(Combatant& target, int damage) {
     const int absorbed=std::min(target.block, damage);
     target.block-=absorbed;
     damage-=absorbed;
+    if(damage>0) {
+        target.lost_hp=true;
+    }
     target.hp=std::max(0, target.hp-damage);
 }
 
@@ -33,6 +36,7 @@ void lose_hp(Combatant& target, int amount) {
     if (amount<=0) {
         return;
     }
+    target.lost_hp=true;
     target.hp=std::max(0, target.hp-amount);
 }
 
@@ -64,8 +68,8 @@ void apply_weak(Combatant& target, int amount) {
     target.weak=std::min(target.weak+amount, MAX_WEAK);
 }
 
-void resolve_attack(Combatant& attacker, Combatant& target, int base_hits) {
-    int damage=calculate_damage(base_hits, attacker.strength, target.vulnerable>0, attacker.weak>0);
+void resolve_attack(Combatant& attacker, Combatant& target, int base_hits, bool use_strength) {
+    int damage=calculate_damage(base_hits, use_strength ? attacker.strength : 0, target.vulnerable>0, attacker.weak>0);
     take_damage(target, damage);
     if (target.vulnerable>0) {
         --target.vulnerable;

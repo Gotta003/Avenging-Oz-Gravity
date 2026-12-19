@@ -1,0 +1,22 @@
+#pragma once
+#include <cstddef>
+#include <functional>
+#include <random>
+#include <vector>
+#include "game/model/combatant.hpp"
+
+enum class Pile {Discard, Exhaust};
+
+struct Env {
+    std::mt19937& rng;
+    std::function<std::vector<std::size_t>(const Player&, std::size_t count)> choose_cards;
+    std::function<std::size_t(const Player&, Pile)> choose_pile_card;
+};
+
+inline std::vector<std::size_t> choose_first_cards(const Player&, std::size_t count) {
+    std::vector<std::size_t> indexes;
+    for (std::size_t i=0; i<count; ++i) {
+        indexes.push_back(i);
+    }
+    return indexes;
+}

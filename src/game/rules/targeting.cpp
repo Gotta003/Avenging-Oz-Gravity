@@ -2,6 +2,7 @@
 // Created by gotta-franco on 12/4/26.
 //
 #include "game/rules/targeting.hpp"
+#include "game/rules/board.hpp"
 #include <cstddef>
 namespace {
     bool is_alive(const Combatant& c) {
@@ -58,6 +59,12 @@ std::vector<Combatant*> resolve_targets(
         case Target::Self:
             result.push_back(&self);
             break;
+        case Target::TargetedPlayer:
+        case Target::AnyPlayer:
+            if (Combatant* chosen=pick_living(players, chosen_index)) {
+                result.push_back(chosen);
+            }
+            break;
         case Target::SingleEnemy:
             if (Combatant* chosen=pick_living(enemies, chosen_index)) {
                 result.push_back(chosen);
@@ -69,13 +76,15 @@ std::vector<Combatant*> resolve_targets(
         case Target::AllPlayers:
             add_all_living(players, result);
             break;
-        case Target::TargetedPlayer:
-        case Target::AnyPlayer:
-            if (Combatant* chosen=pick_living(players, chosen_index)) {
-                result.push_back(chosen);
+        case Target::AnyRow:
+            if(chosen_index>=0 && static_cast<std::size_t>(chosen_index)<players.size()) {
+                for(Enemy& enemy : enemies) {
+                    if(is_active(enemy) && in_row(enemy, static_cast<std::size_t>(chosen_index))) {
+                        result.push_back(&enemy.combatant);
+                    }
+                }
             }
             break;
-        case Target::AnyRow:
         case Target::Attackers:
         case Target::EnemyId:
             break;

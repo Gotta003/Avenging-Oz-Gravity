@@ -32,6 +32,9 @@ add_library(game_core STATIC
         src/game/loader/enemy_loader.cpp
 		src/game/model/game_data.cpp
 		src/game/loader/game_loader.cpp
+        src/game/rules/intent.cpp
+		src/game/rules/amounts.cpp
+		src/game/rules/board.cpp
 )
 target_include_directories(game_core PUBLIC src)
 
@@ -48,3 +51,7 @@ target_compile_definitions(console_game PRIVATE DATA_DIR="${CMAKE_SOURCE_DIR}/da
 add_executable(check_data src/check_data.cpp)
 target_link_libraries(check_data PRIVATE game_core)
 target_compile_definitions(check_data PRIVATE DATA_DIR="${CMAKE_SOURCE_DIR}/data")
+
+add_executable(viewer src/viewer.cpp)
+target_link_libraries(viewer PRIVATE game_core raylib)
+target_compile_definitions(viewer PRIVATE DATA_DIR="${CMAKE_SOURCE_DIR}/data")

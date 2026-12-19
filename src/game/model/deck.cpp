@@ -35,6 +35,45 @@ void Deck::discard_hand() {
     hand_.clear();
 }
 
+CardInstance Deck::take_from_hand(std::size_t index) {
+    assert(index<hand_.size());
+    CardInstance card=hand_[index];
+    hand_.erase(hand_.begin()+static_cast<std::ptrdiff_t>(index));
+    return card;
+}
+
+CardInstance Deck::take_from_discard(std::size_t index) {
+    assert(index<discard_pile_.size());
+    CardInstance card=discard_pile_[index];
+    discard_pile_.erase(discard_pile_.begin()+static_cast<std::ptrdiff_t>(index));
+    return card;
+}
+
+CardInstance Deck::take_from_exhaust(std::size_t index) {
+    assert(index<exhaust_pile_.size());
+    CardInstance card=exhaust_pile_[index];
+    exhaust_pile_.erase(exhaust_pile_.begin()+static_cast<std::ptrdiff_t>(index));
+    return card;
+}
+
+void Deck::add_to_hand(const CardInstance &card) {
+    hand_.push_back(card);
+}
+
+bool Deck::take_top_card(std::mt19937 rng, CardInstance &out) {
+    if(draw_pile_.empty()){
+        draw_pile_=std::move(discard_pile_);
+        discard_pile_.clear();
+        shuffle_draw_pile(rng);
+    }
+    if(draw_pile_.empty()){
+        return false;
+    }
+    out=draw_pile_.back();
+    draw_pile_.pop_back();
+    return true;
+}
+
 const std::vector<CardInstance>& Deck::draw_pile() const {return draw_pile_;}
 const std::vector<CardInstance>& Deck::hand() const {return hand_;}
 const std::vector<CardInstance>& Deck::discard_pile() const {return discard_pile_;}
@@ -52,13 +91,17 @@ Deck make_starting_deck() {
     return Deck(cards);
 }
 
-CardInstance Deck::take_from_hand(std::size_t index) {
-    assert(index<hand_.size());
-    CardInstance card=hand_[index];
-    hand_.erase(hand_.begin()+static_cast<std::ptrdiff_t>(index));
-    return card;
-}
-
 void Deck::add_to_discard(const CardInstance& card) {
     discard_pile_.push_back(card);
+}
+
+void Deck::add_to_draw_top(const CardInstance& card) {
+    draw_pile_.push_back(card);
+}
+
+void Deck::exhaust(const CardInstance& card) {
+    if (get_card_def(card.id).keywords.vanish) {
+        return;
+    }
+    exhaust_pile_.push_back(card);
 }
