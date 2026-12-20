@@ -39,6 +39,8 @@ add_library(game_core STATIC
 		src/game/rules/encounter.cpp
 		src/game/rules/map.cpp
 		src/game/rules/rewards.cpp
+		src/game/rules/potions.cpp
+		src/game/loader/potion_loader.cpp
 )
 target_include_directories(game_core PUBLIC src)
 

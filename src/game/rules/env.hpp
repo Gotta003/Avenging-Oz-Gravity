@@ -14,6 +14,7 @@ struct Env {
     std::function<int(const Player&)> choose_row;
     std::function<int(const Player&)> choose_enemy;
     int* coins=nullptr;
+    std::function<std::vector<std::size_t>(const Player&, std::size_t max)> choose_up_to_cards;
 };
 
 inline std::vector<std::size_t> choose_first_cards(const Player&, std::size_t count) {

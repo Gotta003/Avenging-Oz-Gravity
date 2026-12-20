@@ -4,10 +4,12 @@
 #include "game/model/card.hpp"
 #include "game/model/card_data.hpp"
 #include "game/model/enemy_data.hpp"
+#include "game/model/potion_data.hpp"
 
 struct GameData {
     std::vector<CardData> cards;
     std::vector<EnemyData> enemies;
+    std::vector<PotionData> potions;
 };
 
 void check_starter_cards(const std::vector<CardData>& cards);
@@ -17,3 +19,5 @@ const std::vector<CardDef>& installed_card_defs();
 CardId card_id(const std::string& key);
 const EnemyData& enemy_data(const std::string& id);
 const std::vector<EnemyData>& installed_enemy_defs();
+const std::vector<PotionData>& installed_potions();
+std::size_t potion_index(const std::string& id);

@@ -31,6 +31,10 @@ struct Player {
     bool retain_block=false;
     bool corruption=false;
     bool replay_attack=false;
+    bool replay_skill=false;
+    int cards_played=0;
+    int max_hp_lost=0;
+    std::vector<std::size_t> potions;
     int reflect=0;
 };
 

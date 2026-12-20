@@ -59,6 +59,19 @@ void apply_effect(const Effect& effect, Combatant& source, const std::vector<Com
             case EffectKind::DoubleStrength:
                 double_strength(*target);
                 break;
+            case EffectKind::RemoveWeak:
+                target->weak=0;
+                break;
+            case EffectKind::RemoveVulnerable:
+                target->vulnerable=0;
+                break;
+            case EffectKind::GainHP:
+                if (target->hp>0) {
+                    target->hp=std::min(target->hp+effect.amount.value(), target->max_hp);
+                }
+                break;
+            case EffectKind::SetHP:
+                target->hp=std::min(effect.amount.value(), target->max_hp);
             case EffectKind::MaxBlock:
                 break;
             case EffectKind::GainEnergy:
@@ -74,6 +87,12 @@ void apply_effect(const Effect& effect, Combatant& source, const std::vector<Com
             case EffectKind::DrawPlayNoCost:
                 break;
             case EffectKind::AttackReplay:
+            case EffectKind::SkillReplay:
+            case EffectKind::GainPotion:
+            case EffectKind::ChangeDie:
+            case EffectKind::MaxHPLoss:
+            case EffectKind::PickDiscardToHand:
+            case EffectKind::ExhaustUpTo:
             case EffectKind::Modify:
             case EffectKind::Cost:
             case EffectKind::AddToDiscardTop:

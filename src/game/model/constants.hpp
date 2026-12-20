@@ -8,6 +8,7 @@ inline constexpr int MAX_VULNERABILITY=3;
 inline constexpr int NO_BLOCK_LIMIT=1000000;
 inline constexpr int MAX_STRENGTH=8;
 inline constexpr int MAX_WEAK=3;
+inline constexpr int POTION_SLOTS=3;
 
 // Warrior stats
 inline constexpr int WARRIOR_MAX_HP=10;

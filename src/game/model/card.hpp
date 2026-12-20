@@ -34,6 +34,7 @@ struct CardInstance {
     CardId id;
     bool upgraded=false;
     size_t alt=0;
+    bool free=false;
 };
 
 const CardDef& get_card_def(CardId id);

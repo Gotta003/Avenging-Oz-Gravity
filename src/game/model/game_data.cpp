@@ -81,3 +81,16 @@ const EnemyData& enemy_data(const std::string& id) {
 const std::vector<EnemyData>& installed_enemy_defs() {
     return installed_data.enemies;
 }
+
+std::size_t potion_index(const std::string &id) {
+    for (std::size_t i=0; i<installed_data.potions.size();  ++i) {
+        if (installed_data.potions[i].id==id) {
+            return i;
+        }
+    }
+    throw std::out_of_range("unknown potion \""+id+"\"");
+}
+
+const std::vector<PotionData> &installed_potions() {
+    return installed_data.potions;
+}

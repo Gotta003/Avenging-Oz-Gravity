@@ -34,7 +34,10 @@ std::vector<CardInstance> Deck::draw(int count, std::mt19937& rng) {
 }
 
 void Deck::discard_hand() {
-    discard_pile_.insert(discard_pile_.end(), hand_.begin(), hand_.end());
+    for(CardInstance card : hand_) {
+        card.free=false;
+        discard_pile_.push_back(card);
+    }
     hand_.clear();
 }
 
@@ -79,10 +82,12 @@ bool Deck::take_top_card(std::mt19937 rng, CardInstance &out) {
 
 void Deck::add_to_discard(const CardInstance &card) {
     discard_pile_.push_back(card);
+    discard_pile_.back().free=false;
 }
 
 void Deck::add_to_draw_top(const CardInstance &card) {
     draw_pile_.push_back(card);
+    draw_pile_.back().free=false;
 }
 
 void Deck::exhaust(const CardInstance &card) {
@@ -90,6 +95,7 @@ void Deck::exhaust(const CardInstance &card) {
         return;
     }
     exhaust_pile_.push_back(card);
+    exhaust_pile_.back().free=false;
 }
 
 const std::vector<CardInstance>& Deck::draw_pile() const {return draw_pile_;}

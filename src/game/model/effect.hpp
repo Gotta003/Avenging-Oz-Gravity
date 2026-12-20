@@ -3,7 +3,17 @@
 #include <vector>
 
 enum class EffectKind {
-    Hits, GainBlock, ApplyVulnerable, Damage, LoseHP, GainStrength, LoseStrength, DoubleBlock, DoubleStrength, GainEnergy, ApplyWeak, Draw, BlockDraw, RetainBlock, MaxBlock, AddToDrawTop, Exhaust, ExhaustHand, PickFromExhaust, PickFromDiscardToTop, FromHandToTop, DrawPlayNoCost, AttackReplay, Modify, Cost, AddToDiscardTop, Summon, Recruit, GainAbility, LoseCoin, Leave, EndCombat, EndTurn, SetMode, Text, Area, ActLast
+    Hits, GainBlock, ApplyVulnerable,
+    Damage, LoseHP, GainStrength, LoseStrength, DoubleBlock, DoubleStrength, GainEnergy, ApplyWeak,
+    Draw, BlockDraw, RetainBlock, MaxBlock, AddToDrawTop,
+    Exhaust, ExhaustHand, PickFromExhaust, PickFromDiscardToTop, FromHandToTop, DrawPlayNoCost,
+    AttackReplay, Modify, Cost,
+    // potions (data/potions.csv)
+    RemoveWeak, RemoveVulnerable, GainHP, SkillReplay, GainPotion, SetHP, ChangeDie, MaxHPLoss,
+    PickDiscardToHand, ExhaustUpTo,
+    // enemy-only kinds (see data/FORMAT.md, section 2)
+    AddToDiscardTop, Summon, Recruit, GainAbility, LoseCoin, Leave, EndCombat, EndTurn, SetMode, Text,
+    Area, ActLast  // flags of an intent, not real effects
 };
 
 enum class Target {
