@@ -1,0 +1,22 @@
+id,name,price,play_condition,effects
+ancient_potion,Ancient Potion,2,,RemoveWeak:Self|RemoveVulnerable:Self
+attack_potion,Attack Potion,2,,AttackReplay
+block_potion,Block Potion,2,,GainBlock:2:AnyPlayer
+blood_potion,Blood Potion,3,,GainHP:2
+cunning_potion,Cunning Potion,3,,Hits:1|Hits:1|Hits:1
+distilled_chaos,Distilled Chaos,3,,3xDrawPlayNoCost
+energy_potion,Energy Potion,2,,GainEnergy:2
+entropic_brew,Entropic Brew,3,,Potion:2
+explosive_potion,Explosive Potion,2,,Damage:2:AnyRow
+fairy_in_a_bottle,Fairy in a Bottle,3,,OnDeath>SetHP:2
+fire_potion,Fire Potion,2,,Damage:4
+flex_potion,Flex Potion,2,,GainStrength:1|EndOfTurn>LoseStrength:1
+gamblers_brew,Gambler’s Brew,3,NoMove,ChangeDie
+ghost_in_a_jar,Ghost in a Jar,4,,MaxHPLoss:1
+liquid_memories,Liquid Memories,3,,PickDiscardtoHand:Cost0
+purity_potion,Purity Potion,2,,Exhaust<3
+skill_potion,Skill Potion,2,,SkillReplay
+snecko_oil,Snecko Oil,3,,Draw:5|Daze:2
+swift_potion,Swift Potion,2,,Draw:3
+vulnerable_potion,Vulnerable Potion,2,,ApplyVulnerable:1
+weak_potion,Weak Potion,2,,ApplyWeak:2
