@@ -42,6 +42,8 @@ void install_game_data(GameData data) {
         def.rarity=card.rarity;
         def.keywords=card.keywords;
         def.play_condition=card.play_condition;
+        def.owner=card.owner;
+        def.lock=card.lock;
         defs.push_back(std::move(def));
     }
     installed_data=std::move(data);
@@ -74,4 +76,8 @@ const EnemyData& enemy_data(const std::string& id) {
         }
     }
     throw std::out_of_range("unknown enemy \""+id+"\"");
+}
+
+const std::vector<EnemyData>& installed_enemy_defs() {
+    return installed_data.enemies;
 }

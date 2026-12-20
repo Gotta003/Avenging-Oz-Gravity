@@ -16,3 +16,4 @@ const GameData& game_data();
 const std::vector<CardDef>& installed_card_defs();
 CardId card_id(const std::string& key);
 const EnemyData& enemy_data(const std::string& id);
+const std::vector<EnemyData>& installed_enemy_defs();

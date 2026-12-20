@@ -114,3 +114,19 @@ Deck make_starting_deck() {
     cards.insert(cards.end(), 1, CardInstance{CardId::Bash});
     return Deck(cards);
 }
+
+void Deck::end_of_combat() {
+    std::vector<CardInstance> all;
+    for(const std::vector<CardInstance>* pile : {&draw_pile_, &hand_, &discard_pile_, &exhaust_pile_, &in_play_}) {
+        for(const CardInstance& card : *pile) {
+            if(get_card_def(card.id).type!=CardType::Status) {
+                all.push_back(card);
+            }
+        }
+    }
+    draw_pile_=all;
+    hand_.clear();
+    discard_pile_.clear();
+    exhaust_pile_.clear();
+    in_play_.clear();
+}

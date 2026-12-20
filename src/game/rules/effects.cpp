@@ -363,6 +363,12 @@ void apply_effects(
             }
             continue;
         }
+        if(effect.kind==EffectKind::LoseCoin) {
+            if(env.coins) {
+                *env.coins=std::max(0, *env.coins- evaluate(effect.amount, context));
+            }
+            continue;
+        }
         if(effect.kind==EffectKind::Damage && effect.target==Target::Attackers) {
             if(Player* owner=player_of(&source, players)) {
                 AmountContext per_hit=context;

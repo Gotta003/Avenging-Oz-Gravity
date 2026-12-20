@@ -36,6 +36,9 @@ add_library(game_core STATIC
 		src/game/rules/amounts.cpp
 		src/game/rules/board.cpp
 		src/game/rules/events.cpp
+		src/game/rules/encounter.cpp
+		src/game/rules/map.cpp
+		src/game/rules/rewards.cpp
 )
 target_include_directories(game_core PUBLIC src)
 
@@ -44,6 +47,7 @@ target_link_libraries(game PRIVATE raylib)
 
 add_executable(console_test src/console_test.cpp)
 target_link_libraries(console_test PRIVATE game_core)
+target_compile_definitions(console_test PRIVATE DATA_DIR="${CMAKE_SOURCE_DIR}/data")
 
 add_executable(console_game src/console_game.cpp)
 target_link_libraries(console_game PRIVATE game_core)

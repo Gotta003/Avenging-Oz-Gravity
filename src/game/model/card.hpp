@@ -26,6 +26,8 @@ struct CardDef {
     Rarity rarity=Rarity::None;
     Keywords keywords={};
     PlayCondition play_condition=PlayCondition::None;
+    std::string owner={};
+    int lock=0;
 };
 
 struct CardInstance {

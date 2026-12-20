@@ -26,6 +26,7 @@ public:
     void add_to_play(const CardInstance& card);
     const std::vector<CardInstance>& in_play() const;
     std::size_t total_cards() const;
+    void end_of_combat();
 
 private:
     std::vector<CardInstance> draw_pile_;

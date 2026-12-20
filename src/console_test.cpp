@@ -11,6 +11,8 @@
 #include <functional>
 #include <iomanip>
 #include <iostream>
+#include <map>
+#include <set>
 #include <random>
 #include <sstream>
 #include <stdexcept>
@@ -31,7 +33,10 @@
 #include "game/model/deck.hpp"
 #include "game/rules/amounts.hpp"
 #include "game/rules/board.hpp"
+#include "game/rules/encounter.hpp"
 #include "game/rules/events.hpp"
+#include "game/rules/map.hpp"
+#include "game/rules/rewards.hpp"
 #include "game/rules/effects.hpp"
 #include "game/rules/env.hpp"
 #include "game/rules/intent.hpp"
@@ -2641,6 +2646,226 @@ void test_events() {
     }
 }
 
+// ---------------------------------------------------------------------------- map and encounters (phase F1)
+
+void test_map() {
+    std::map<int, int> elite_count;
+    for (int ascension : {0, 1, 12}) {
+        int duplicate_maps = 0;
+        bool shape = true, rooms = true, links = true, cross = true, starts = true, boss = true;
+        std::map<Room, int> count;
+        for (unsigned seed = 0; seed < 300; ++seed) {
+            std::mt19937 rng(seed);
+            const GameMap map = generate_map(ascension, rng);
+            bool duplicated = false;
+            std::set<int> start_cols;
+            for (const MapNode* n : map.floor_nodes(0)) start_cols.insert(n->col);
+            if (start_cols.size() < 2) starts = false;
+            for (const MapNode& n : map.nodes) {
+                ++count[n.room];
+                if (n.floor == 0 && n.room != Room::Monster) shape = false;
+                if (n.floor == 8 && n.room != Room::Treasure) shape = false;
+                if (n.floor == 14 && n.room != Room::Rest) shape = false;
+                if (n.floor != 0 && n.floor != 8 && n.floor != 14 && n.room == Room::Treasure) shape = false;
+                if (n.floor < 5 && (n.room == Room::Elite || n.room == Room::Rest)) rooms = false;
+                if (n.floor == 13 && n.room == Room::Rest) rooms = false;
+                if (n.floor == MAP_FLOORS) {
+                    if (n.room != Room::Boss || !n.next.empty()) boss = false;
+                    continue;
+                }
+                if (n.floor == MAP_FLOORS - 1) continue;
+                if (n.next.empty()) links = false;
+                std::set<Room> kinds;
+                for (int col : n.next) {
+                    const MapNode* to = map.at(n.floor + 1, col);
+                    if (!to || std::abs(col - n.col) > 1) { links = false; continue; }
+                    if (!kinds.insert(to->room).second && to->floor != 8 && to->floor != 14) duplicated = true;   // different destinations
+                    const bool restricted = n.room == Room::Elite || n.room == Room::Merchant || n.room == Room::Rest;
+                    if (restricted && to->room == n.room) rooms = false;                                       // no consecutive
+                    for (int other : n.next) {
+                        if ((col < other && map.at(n.floor, n.col) == &n) && false) cross = false;
+                    }
+                }
+            }
+            if (duplicated) ++duplicate_maps;
+            for (int floor = 0; floor < MAP_FLOORS - 1; ++floor) {   // paths never cross
+                for (const MapNode* a : map.floor_nodes(floor)) {
+                    for (const MapNode* b : map.floor_nodes(floor)) {
+                        for (int ta : a->next) for (int tb : b->next) {
+                                if (a->col < b->col && ta > tb) cross = false;
+                            }
+                    }
+                }
+            }
+            // every room of the floors above 0 can be reached from a room of floor 0
+            std::set<std::pair<int, int>> reached;
+            for (const MapNode* n : map.floor_nodes(0)) reached.insert({0, n->col});
+            for (int floor = 0; floor < MAP_FLOORS - 1; ++floor) {
+                for (const MapNode* n : map.floor_nodes(floor)) {
+                    if (reached.count({floor, n->col})) for (int col : n->next) reached.insert({floor + 1, col});
+                }
+            }
+            for (const MapNode& n : map.nodes) {
+                if (n.floor < MAP_FLOORS && !reached.count({n.floor, n.col})) links = false;
+            }
+            if (map.choices(nullptr).size() != map.floor_nodes(0).size() || map.choices(map.floor_nodes(MAP_FLOORS - 1).front()).size() != 1) boss = false;
+        }
+        CHECK(shape, "Floor 1 Monster, floor 9 Treasure, floor 15 Rest");
+        CHECK(rooms, "Elite and Rest from floor 6, no Rest on floor 14, no consecutive Elite/Merchant/Rest");
+        CHECK(duplicate_maps < 12, "The rooms a room leads to are different (a room with several parents may run out of kinds: rare)");
+        CHECK(links && cross && starts && boss, "Every room is on a path, no crossings, 2+ starts, the boss at the end");
+        elite_count[ascension] = count[Room::Elite];
+    }
+    CHECK(elite_count[1] > elite_count[0] * 3 / 2 && elite_count[12] > elite_count[0] * 3 / 2, "From ascension 1 there are about twice as many Elites");
+    std::mt19937 a(7), b(7);
+    CHECK(generate_map(0, a).nodes.size() == generate_map(0, b).nodes.size(), "Same seed, same map");
+}
+
+void test_encounters() {
+    std::mt19937 rng(3);
+    CHECK(enemy_for_ascension("jaw_worm", 0) == "jaw_worm", "Ascension 0: the base row");
+    CHECK(enemy_for_ascension("gremlin_nob", 1) == "gremlin_nob" || enemy_for_ascension("gremlin_nob", 1) == "gremlin_nob_asc1", "Ascension rows are looked up by base");
+    CHECK(enemy_for_ascension("slime", 99) == "slime", "No ascension row: the base");
+    EncounterState state;
+    const std::vector<std::string> first = pick_encounter(Room::Monster, 1, state, 2, 0, rng);
+    CHECK(first.size() == 2 && first[0] != first[1] && state.monster_fights == 1, "A fight has one enemy per player, all different");
+    CHECK(first.size() == 2 && enemy_data(first[0]).act == 0 && enemy_data(first[1]).act == 0, "The first fight uses the starting enemies");
+    bool real = true;
+    for (int i = 0; i < 20; ++i) {
+        for (const std::string& id : pick_encounter(Room::Monster, 1, state, 2, 0, rng)) {
+            real = real && enemy_data(id).act == 1 && enemy_data(id).type == EnemyType::Enemy;
+        }
+    }
+    CHECK(real, "From the second fight: the enemies of the act, never recruiters");
+    const std::vector<std::string> elite = pick_encounter(Room::Elite, 1, state, 3, 0, rng);
+    CHECK(elite.size() == 1 && enemy_data(elite[0]).type == EnemyType::Elite, "An elite room: one elite");
+    int die = 0;
+    const std::string boss = roll_boss(1, 0, rng, &die);
+    CHECK(!boss.empty() && enemy_data(boss).type == EnemyType::Boss && std::find(enemy_data(boss).dice.begin(), enemy_data(boss).dice.end(), die) != enemy_data(boss).dice.end(),
+          "The d6 picks the boss whose dice contain it");
+    CHECK(pick_encounter(Room::Rest, 1, state, 2, 0, rng).empty(), "Other rooms have no fight");
+}
+
+// ---------------------------------------------------------------------------- rewards (phase F2)
+
+void test_rewards() {
+    std::mt19937 rng(9);
+    int commons = 0, uncommons = 0, rares = 0, locked_rares = 0;
+    for (const CardDef& def : installed_card_defs()) {
+        if (def.owner != "warrior") continue;
+        if (def.lock != 0) { if (def.rarity == Rarity::Rare) ++locked_rares; continue; }
+        if (def.rarity == Rarity::Common) ++commons;
+        if (def.rarity == Rarity::Uncommon) ++uncommons;
+        if (def.rarity == Rarity::Rare) ++rares;
+    }
+    const Unlocks none;
+    CardPool pool("warrior", none);
+    CHECK(pool.size() == static_cast<std::size_t>(commons * COMMON_COPIES + uncommons + RARE_SLOTS) && pool.rare_count() == static_cast<std::size_t>(rares),
+          "Pool: commons twice, uncommons once, 2 rare places; the locked cards are not in it");
+
+    bool distinct = true, right_owner = true;
+    std::map<CardId, int> seen;
+    for (int i = 0; i < 3000; ++i) {
+        const std::vector<CardId> offer = pool.offer(rng);
+        if (offer.size() != static_cast<std::size_t>(OFFER_SIZE)) distinct = false;
+        std::set<CardId> unique(offer.begin(), offer.end());
+        if (unique.size() != offer.size()) distinct = false;
+        for (CardId card : offer) {
+            const CardDef& def = get_card_def(card);
+            if (def.owner != "warrior" || def.lock != 0 || def.rarity == Rarity::Starter || def.rarity == Rarity::Status) right_owner = false;
+            ++seen[card];
+        }
+    }
+    CHECK(distinct && right_owner, "An offer: 3 different cards of the character, unlocked, no starter / Status");
+    double common_avg = 0, uncommon_avg = 0, rare_avg = 0;
+    for (const auto& [card, n] : seen) {
+        const Rarity r = get_card_def(card).rarity;
+        (r == Rarity::Common ? common_avg : r == Rarity::Uncommon ? uncommon_avg : rare_avg) += n;
+    }
+    common_avg /= std::max(commons, 1); uncommon_avg /= std::max(uncommons, 1); rare_avg /= std::max(rares, 1);
+    CHECK(common_avg > uncommon_avg * 1.5 && uncommon_avg > rare_avg, "A common shows up about twice as often as an uncommon, a rare much less");
+
+    const std::vector<CardId> rare_offer = pool.offer(rng, true);
+    bool all_rare = !rare_offer.empty() && rare_offer.size() == std::min<std::size_t>(OFFER_SIZE, static_cast<std::size_t>(rares));
+    for (CardId card : rare_offer) all_rare = all_rare && get_card_def(card).rarity == Rarity::Rare;
+    CHECK(all_rare, "RareCardChoice: only rare cards");
+
+    // taking cards
+    CardId a_common = card_id("strike");   // replaced below by a real common
+    for (const CardDef& def : installed_card_defs()) {
+        if (def.owner == "warrior" && def.lock == 0 && def.rarity == Rarity::Common) { a_common = def.id; break; }
+    }
+    const std::size_t before = pool.size();
+    pool.take(a_common);
+    pool.take(a_common);
+    pool.take(a_common);   // nothing more to take
+    CHECK(pool.size() == before - COMMON_COPIES, "A common card has 2 copies in the pool: taking it twice empties it");
+    if (!rare_offer.empty()) {
+        pool.take(rare_offer[0]);
+        CHECK(pool.rare_count() == static_cast<std::size_t>(rares) - 1, "A rare card taken leaves the pool");
+    }
+
+    // locks
+    Unlocks open;
+    open.locks = {1, 2, 3};
+    CardPool all("warrior", open);
+    int unlocked_extra = 0;
+    for (const CardDef& def : installed_card_defs()) {
+        if (def.owner == "warrior" && def.lock != 0) unlocked_extra += def.rarity == Rarity::Common ? COMMON_COPIES : def.rarity == Rarity::Uncommon ? 1 : 0;
+    }
+    CHECK(all.size() > pool.size() + static_cast<std::size_t>(unlocked_extra) - 1, "Unlocking the locks adds their commons / uncommons to the pool");
+    CHECK(all.rare_count() == static_cast<std::size_t>(rares + locked_rares), "Unlocking a lock adds its cards to the pool");
+
+    // rewards of a fight
+    std::mt19937 r2(4);
+    std::vector<Enemy> won = {spawn_enemy(enemy_data("large_slime"), 2, r2), spawn_enemy(enemy_data("acid_slime_r"), 2, r2), spawn_enemy(enemy_data("looter"), 2, r2)};
+    for (Enemy& e : won) e.combatant.hp = 0;
+    won[2].left = true;
+    const Rewards rewards = combat_rewards(won);
+    CHECK(rewards.coins == 1 && rewards.potions == 1 && rewards.card_choice && !rewards.rare_card_choice && rewards.relics == 0,
+          "Rewards: the dead enemies only (an enemy that left, a recruited one: nothing)");
+    std::vector<Enemy> boss = {spawn_enemy(enemy_data("slime_boss"), 2, r2)};
+    boss[0].combatant.hp = 0;
+    const Rewards boss_rewards = combat_rewards(boss);
+    CHECK(boss_rewards.coins == 3 && boss_rewards.boss_relics == 1 && boss_rewards.rare_card_choice && !boss_rewards.card_choice, "A boss: coins, a boss relic, a rare card choice");
+    std::vector<Enemy> alive = {spawn_enemy(enemy_data("large_slime"), 2, r2)};
+    CHECK(combat_rewards(alive).coins == 0, "Nothing for an enemy that is still alive");
+
+    // the end of a fight
+    Player player = player_with({card_id("strike")}, {card_id("defend")}, {card_id("daze")});
+    player.deck.add_to_play(CardInstance{card_id("inflame")});
+    player.deck.exhaust(CardInstance{card_id("impervious")});
+    player.combatant.hp = 31;
+    player.combatant.max_hp = 40;
+    player.combatant.strength = 3;
+    player.combatant.block = 8;
+    player.combatant.lost_hp = true;
+    player.triggers.push_back(Trigger{Effect{}, false});
+    player.corruption = true;
+    player.retain_block = true;
+    end_combat(player);
+    CHECK(player.deck.total_cards() == 4 && player.deck.draw_pile().size() == 4 && player.deck.hand().empty() && player.deck.discard_pile().empty() &&
+          player.deck.exhaust_pile().empty() && player.deck.in_play().empty(),
+          "End of the fight: every card is back in the draw pile, except the Status cards");
+    CHECK(player.combatant.hp == 31 && player.combatant.max_hp == 40 && player.combatant.strength == 0 && player.combatant.block == 0 && !player.combatant.lost_hp &&
+          player.triggers.empty() && !player.corruption && !player.retain_block,
+          "...HP stays, everything temporary goes");
+
+    // the Looter steals from the squad's coins
+    Player victim = player_with({}, {});
+    victim.combatant.hp = victim.combatant.max_hp = 50;
+    std::vector<Player> squad = {victim};
+    std::vector<Enemy> thief = {make_enemy("Thief", 10, {Effect{EffectKind::LoseCoin, 2, Target::Self}})};
+    int coins = 5;
+    Env env{test_rng, choose_first_cards};
+    env.coins = &coins;
+    enemy_turn(squad, thief, env);
+    CHECK(coins == 3, "LoseCoin: the Looter takes 2 coins");
+    enemy_turn(squad, thief, env);
+    enemy_turn(squad, thief, env);
+    CHECK(coins == 0, "...never below 0");
+}
+
 const framework::Section SECTIONS[] = {
         {"Cards", test_cards},
         {"Combatants", test_combatants},
@@ -2664,6 +2889,9 @@ const framework::Section SECTIONS[] = {
         {"Amounts & costs", test_amounts_and_costs},
         {"Board", test_board},
         {"Events", test_events},
+        {"Map", test_map},
+        {"Encounters", test_encounters},
+        {"Rewards", test_rewards},
 };
 
 // `console_test --enemies`: every real enemy of DATA_DIR plays 40 rounds against a player that cannot die.
