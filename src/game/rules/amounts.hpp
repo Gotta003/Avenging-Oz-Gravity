@@ -7,6 +7,7 @@ struct AmountContext {
     const Combatant* source= nullptr;
     int players=1;
     int x=0;
+    int hits=0;
     int exhausted=0;
 };
 

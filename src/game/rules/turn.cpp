@@ -6,12 +6,28 @@
 #include "game/rules/effects.hpp"
 #include "game/rules/intent.hpp"
 #include "game/rules/board.hpp"
+#include "game/rules/events.hpp"
+
+namespace {
+    void begin_turn(Player &player) {
+        player.energy = START_ENERGY;
+        if (!player.retain_block) {
+            player.combatant.block = 0;
+        }
+        player.draw_blocked = false;
+        player.reflect = 0;
+    }
+}
 
 void start_player_turn(Player& player, std::mt19937& rng) {
-    player.energy=START_ENERGY;
-    player.combatant.block=0;
-    player.draw_blocked=false;
+    begin_turn(player);
     player.deck.draw(DRAW_COUNT, rng);
+}
+
+void start_player_turn(Player& player, std::vector<Player>& players, std::vector<Enemy>& enemies, const Env& env) {
+    begin_turn(player);
+    draw_cards(player, DRAW_COUNT, players, enemies, env);
+    fire_event(Prefix::StartOfTurn, player, players, enemies, env);
 }
 
 void end_player_turn(Player& player) {
@@ -24,6 +40,25 @@ void end_player_turn(Player& player) {
         }
     }
     player.deck.discard_hand();
+}
+
+void end_player_turn(Player& player, std::vector<Player>& players, std::vector<Enemy>& enemies, const Env& env) {
+    player.replay_attack=false;
+    collect_hand_end_effects(player);
+    std::vector<CardInstance> ethereal;
+    for(std::size_t i=0; i<player.deck.hand().size();) {
+        if(get_card_def(player.deck.hand()[i].id).keywords.ethereal) {
+            ethereal.push_back(player.deck.take_from_hand(i));
+        }
+        else {
+            ++i;
+        }
+    }
+    for(const CardInstance& card : ethereal) {
+        exhaust_card(player, card, players, enemies, env);
+    }
+    player.deck.discard_hand();
+    process_deaths(players, enemies, env);
 }
 
 bool is_won(const std::vector<Enemy>& enemies) {
@@ -46,7 +81,14 @@ bool is_lost(const std::vector<Player>& players) {
 
 void enemy_turn(std::vector<Player>& players, std::vector<Enemy>& enemies, const Env& env) {
     //1. Remove enemy Block
-    for (Enemy& enemy : enemies) {
+    end_of_round(players, enemies, env);
+    std::vector<bool> shifted(enemies.size(), false);
+    for(std::size_t i=0; i<enemies.size(); ++i) {
+        if(is_active(enemies[i])) {
+            shifted[i]=start_of_turn_shift(enemies[i]);
+        }
+    }
+    for(Enemy& enemy : enemies) {
         enemy.combatant.block=0;
     }
     //2. Enemy actions in list order
@@ -58,9 +100,10 @@ void enemy_turn(std::vector<Player>& players, std::vector<Enemy>& enemies, const
             if(is_lost(players)) {
                 break;
             }
-            if(!is_active(enemy) || enemy.act_last!=last_pass) {
+            if(!is_active(enemy) || enemy.act_last!=last_pass || shifted[i]) {
                 continue;
             }
+            enemy.acted=true;
             apply_effects(enemy.action, enemy.combatant, players, enemies, target_player_for(enemy, players), env);
             for(const Effect& effect : enemy.action) {
                 if(effect.kind==EffectKind::Summon) {
@@ -74,6 +117,7 @@ void enemy_turn(std::vector<Player>& players, std::vector<Enemy>& enemies, const
                 }
             }
             advance_enemy(enemy);
+            process_deaths(players, enemies, env);
         }
     }
     for(Enemy& arrival : arrivals) {
@@ -81,9 +125,13 @@ void enemy_turn(std::vector<Player>& players, std::vector<Enemy>& enemies, const
     }
 }
 
-int start_round(std::vector<Player>& players, std::vector<Enemy>& enemies, std::mt19937& rng) {
+int start_round(std::vector<Player>& players, std::vector<Enemy>& enemies, const Env& env) {
     for(Player& player : players){
-        start_player_turn(player, rng);
+        start_player_turn(player, players, enemies, env);
     }
-    return choose_intents(enemies, rng);
+    return choose_intents(enemies, env.rng);
+}
+
+int start_round(std::vector<Player>& players, std::vector<Enemy>& enemies, std::mt19937& rng) {
+    return start_round(players, enemies, Env{rng, choose_first_cards});
 }

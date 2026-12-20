@@ -194,6 +194,7 @@ namespace {
             return -1;
         }
         for (const Effect& effect : card_effects(hand[static_cast<std::size_t>(hand_index)])) {
+            if (effect.prefix != Prefix::None && effect.prefix != Prefix::IfKill && effect.prefix != Prefix::IfLostHP) continue;   // a trigger: its target comes later
             if (effect.target == Target::SingleEnemy) {
                 int only = -1;
                 int living = 0;
@@ -287,7 +288,24 @@ int main(int argc, char** argv) {
     }
     std::cout << "Seed: " << seed << "  (run `console_game " << seed << "` to replay)\n";
     std::mt19937 rng(seed);
-    const Env env{rng, ask_cards, ask_pile_card};
+    // A Power that triggers on its own asks for a row / an enemy (only when there is a real choice).
+    auto ask_number = [](const std::string& what, int count) {
+        while (true) {
+            std::cout << what << " (1-" << count << "): " << std::flush;
+            std::string line;
+            if (!std::getline(std::cin, line)) return 0;
+            try {
+                const int number = std::stoi(line);
+                if (number >= 1 && number <= count) return number - 1;
+            } catch (...) {
+            }
+        }
+    };
+    const std::vector<Player>* board_players = nullptr;   // set once the fight exists
+    const std::vector<Enemy>* board_enemies = nullptr;
+    const Env env{rng, ask_cards, ask_pile_card,
+                  [&](const Player&) { return ask_number("A trigger needs a row", static_cast<int>(board_players->size())); },
+                  [&](const Player&) { return ask_number("A trigger needs an enemy (number in the list)", static_cast<int>(board_enemies->size())); }};
 
     try {
         install_game_data(read_game_data(DATA_DIR));
@@ -301,6 +319,8 @@ int main(int argc, char** argv) {
         player.deck.shuffle_draw_pile(rng);
     }
     std::vector<Enemy> enemies;
+    board_players = &players;
+    board_enemies = &enemies;
     try {
         std::vector<std::string> ids;
         for (int i = 2; i < argc; ++i) ids.push_back(argv[i]);
@@ -313,7 +333,7 @@ int main(int argc, char** argv) {
 
     // ---- fight ----
     for (int round = 1;; ++round) {
-        const int die = start_round(players, enemies, rng);
+        const int die = start_round(players, enemies, env);
         if (die > 0) std::cout << "\n(enemy die: " << die << ")\n";
 
         // Player phase. Only the first player is controlled for now.
@@ -374,7 +394,7 @@ int main(int argc, char** argv) {
         }
 
         for (Player& player : players) {
-            end_player_turn(player);
+            end_player_turn(player, players, enemies, env);
         }
 
         // Enemy turn, with a short report of what changed.

@@ -35,6 +35,7 @@ add_library(game_core STATIC
         src/game/rules/intent.cpp
 		src/game/rules/amounts.cpp
 		src/game/rules/board.cpp
+		src/game/rules/events.cpp
 )
 target_include_directories(game_core PUBLIC src)
 

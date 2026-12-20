@@ -453,6 +453,7 @@ namespace {
 
     Need target_need(const Player& player, int hand_index) {
         for (const Effect& effect : card_effects(player.deck.hand()[static_cast<std::size_t>(hand_index)])) {
+            if (effect.prefix != Prefix::None && effect.prefix != Prefix::IfKill && effect.prefix != Prefix::IfLostHP) continue;   // a trigger: its target comes later
             if (effect.target == Target::SingleEnemy) return Need::Enemy;
             if (effect.target == Target::AnyPlayer) return Need::Player;
             if (effect.target == Target::AnyRow) return Need::Row;   // one player = one row: the viewer has a single row
@@ -627,7 +628,7 @@ int main(int argc, char** argv) {
             } else if (hover_end) {
                 selected = -1;
                 Player& player = game.players[0];
-                end_player_turn(player);
+                end_player_turn(player, game.players, game.enemies, env);
                 const int hp = player.combatant.hp, block = player.combatant.block;
                 enemy_turn(game.players, game.enemies, env);
                 log_line(game, "Enemy turn: HP " + std::to_string(hp) + " -> " + std::to_string(player.combatant.hp) +

@@ -14,7 +14,8 @@ void Deck::shuffle_draw_pile(std::mt19937& rng) {
     std::shuffle(draw_pile_.begin(), draw_pile_.end(), rng);
 }
 
-void Deck::draw(int count, std::mt19937& rng) {
+std::vector<CardInstance> Deck::draw(int count, std::mt19937& rng) {
+    std::vector<CardInstance> drawn;
     for (int i=0; i<count; ++i) {
         if (draw_pile_.empty()) {
             draw_pile_=std::move(discard_pile_);
@@ -22,12 +23,14 @@ void Deck::draw(int count, std::mt19937& rng) {
             shuffle_draw_pile(rng);
         }
         if (draw_pile_.empty()) {
-            return;
+            return drawn;
         }
         CardInstance card=draw_pile_.back();
         draw_pile_.pop_back();
         hand_.push_back(card);
+        drawn.push_back(card);
     }
+    return drawn;
 }
 
 void Deck::discard_hand() {
@@ -74,13 +77,34 @@ bool Deck::take_top_card(std::mt19937 rng, CardInstance &out) {
     return true;
 }
 
+void Deck::add_to_discard(const CardInstance &card) {
+    discard_pile_.push_back(card);
+}
+
+void Deck::add_to_draw_top(const CardInstance &card) {
+    draw_pile_.push_back(card);
+}
+
+void Deck::exhaust(const CardInstance &card) {
+    if(get_card_def(card.id).keywords.vanish) {
+        return;
+    }
+    exhaust_pile_.push_back(card);
+}
+
 const std::vector<CardInstance>& Deck::draw_pile() const {return draw_pile_;}
 const std::vector<CardInstance>& Deck::hand() const {return hand_;}
 const std::vector<CardInstance>& Deck::discard_pile() const {return discard_pile_;}
 const std::vector<CardInstance>& Deck::exhaust_pile() const {return exhaust_pile_;}
 
+void Deck::add_to_play(const CardInstance &card) {
+    in_play_.push_back(card);
+}
+
+const std::vector<CardInstance>& Deck::in_play() const {return in_play_;}
+
 std::size_t Deck::total_cards() const {
-    return draw_pile_.size()+hand_.size()+discard_pile_.size()+exhaust_pile_.size();
+    return draw_pile_.size()+hand_.size()+discard_pile_.size()+exhaust_pile_.size()+in_play_.size();
 }
 
 Deck make_starting_deck() {
@@ -89,19 +113,4 @@ Deck make_starting_deck() {
     cards.insert(cards.end(), 4, CardInstance{CardId::Defend});
     cards.insert(cards.end(), 1, CardInstance{CardId::Bash});
     return Deck(cards);
-}
-
-void Deck::add_to_discard(const CardInstance& card) {
-    discard_pile_.push_back(card);
-}
-
-void Deck::add_to_draw_top(const CardInstance& card) {
-    draw_pile_.push_back(card);
-}
-
-void Deck::exhaust(const CardInstance& card) {
-    if (get_card_def(card.id).keywords.vanish) {
-        return;
-    }
-    exhaust_pile_.push_back(card);
 }

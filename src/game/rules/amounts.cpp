@@ -37,7 +37,7 @@ namespace {
             case Source::ExhaustPile: return c.player ? static_cast<int>(c.player->deck.exhaust_pile().size()) : 0;
             case Source::Exhausted: return c.exhausted;
             case Source::Player: return c.players;
-            case Source::ForEachHit: return 0;
+            case Source::ForEachHit: return c.hits;
         }
         return 0;
     }

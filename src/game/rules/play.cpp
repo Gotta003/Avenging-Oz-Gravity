@@ -5,6 +5,7 @@
 #include "game/model/card.hpp"
 #include "game/rules/effects.hpp"
 #include "game/rules/targeting.hpp"
+#include "game/rules/events.hpp"
 #include <cstddef>
 
 PlayResult can_play(const Player& player, int hand_index) {
@@ -30,8 +31,11 @@ PlayResult can_play(const Player& player, int hand_index) {
 }
 
 int effective_cost(const Player& player, const CardInstance& card) {
-    const CardVariant variant= get_variant(card);
+    const CardVariant& variant= get_variant(card);
     int cost=variant.cost;
+    if(player.corruption && get_card_def(card.id).type==CardType::Skill) {
+        return 0;
+    }
     if(!player.combatant.lost_hp) {
         return cost;
     }
@@ -44,12 +48,12 @@ int effective_cost(const Player& player, const CardInstance& card) {
 }
 
 PlayResult play_card(
-    Player& source,
-    std::vector<Player>& players,
-    std::vector<Enemy>& enemies,
-    int hand_index,
-    int target_index,
-    const Env& env)
+        Player& source,
+        std::vector<Player>& players,
+        std::vector<Enemy>& enemies,
+        int hand_index,
+        int target_index,
+        const Env& env)
 {
     const PlayResult playable=can_play(source, hand_index);
     if (playable!=PlayResult::Ok) {
@@ -61,7 +65,8 @@ PlayResult play_card(
     const std::vector<Effect> effects= card_effects(card);
     //Check target BEFORE paying anything
     for (const Effect& effect : effects) {
-        if (!needs_target_choice(effect.target)) {
+        const bool now=effect.prefix==Prefix::None || effect.prefix==Prefix::IfKill || effect.prefix==Prefix::IfLostHP;
+        if (!now || !needs_target_choice(effect.target)) {
             continue;
         }
         if (target_index<0) {
@@ -80,17 +85,30 @@ PlayResult play_card(
         source.energy-= effective_cost(source, card);
     }
     const CardInstance played=source.deck.take_from_hand(index);
+    const CardType type= get_card_def(played.id).type;
     apply_effects(effects, source.combatant, players, enemies, target_index, env, x);
-    switch (variant.after_play) {
-        case AfterPlay::Discard:
-            source.deck.add_to_discard(played);
-            break;
-        case AfterPlay::Exhaust:
-            source.deck.exhaust(played);
-            break;
-        case AfterPlay::DrawTop:
-            source.deck.add_to_draw_top(played);
-            break;
+    if(type==CardType::Attack && source.replay_attack) {
+        source.replay_attack=false;
+        apply_effects(effects, source.combatant, players, enemies, target_index, env, x);
     }
+    AfterPlay after_play=variant.after_play;
+    if(source.corruption && type==CardType::Skill) {
+        after_play=AfterPlay::Exhaust;
+    }
+    if(!card_resolved(source, played)) {
+        switch (after_play) {
+            case AfterPlay::Discard:
+                source.deck.add_to_discard(played);
+                break;
+            case AfterPlay::Exhaust:
+                exhaust_card(source, played, players, enemies, env);
+                break;
+            case AfterPlay::DrawTop:
+                source.deck.add_to_draw_top(played);
+                break;
+        }
+    }
+    after_card_played(source, type, players, enemies, env);
+    process_deaths(players, enemies, env);
     return PlayResult::Ok;
 }

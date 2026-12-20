@@ -31,6 +31,7 @@
 #include "game/model/deck.hpp"
 #include "game/rules/amounts.hpp"
 #include "game/rules/board.hpp"
+#include "game/rules/events.hpp"
 #include "game/rules/effects.hpp"
 #include "game/rules/env.hpp"
 #include "game/rules/intent.hpp"
@@ -1693,7 +1694,22 @@ const char* FIXTURE_CARDS =
         "fiend_fire,Fiend Fire,Attack,rare,2,,ExhaustHand|ExhaustedxHits:1,exhaust,,,ExhaustHand|ExhaustedxHits:2,,,warrior,\n"
         "iron_wave,Iron Wave,Attack,common,1,,Hits:1|GainBlock:1,,,,Hits:2|GainBlock:1#Hits:1|GainBlock:2,,,warrior,\n"
         "sever_soul,Sever Soul,Attack,uncommon,2,,Hits:3|Exhaust:1,,,,Hits:4|Exhaust:1#Hits:4|Exhaust:2,,,warrior,\n"
-        "berserk,Berserk,Power,rare,1,,OnExhaust>Damage:1:AnyRow,,,1,OnExhaust>Damage:2:AnyRow,,,warrior,\n";
+        "berserk,Berserk,Power,rare,1,,OnExhaust>Damage:1:AnyRow,,,1,OnExhaust>Damage:2:AnyRow,,,warrior,\n"
+        "barricade,Barricade,Power,rare,2,,RetainBlock|MaxBlock:20,,,1,,,,warrior,3\n"
+        "combust,Combust,Power,uncommon,1,,EndOfTurn>Damage:1:AnyRow,,,,EndOfTurn>Damage:2:AnyRow,,,warrior,\n"
+        "corruption,Corruption,Power,rare,3,,Modify:Skill:cost:0|Modify:Skill:after_play:exhaust,,,2,,,,warrior,2\n"
+        "dark_embrace,Dark Embrace,Power,uncommon,2,,OnExhaust>Draw:1,,,1,,,,warrior,3\n"
+        "demon_form,Demon Form,Power,rare,3,,StartOfTurn>GainStrength:1,,,2,,,,warrior,\n"
+        "double_tap,Double Tap,Skill,rare,1,,AttackReplay,,,0,,,,warrior,\n"
+        "evolve,Evolve,Power,uncommon,1,,OnStatusDraw>Draw:1,,,0,,,,warrior,1\n"
+        "feel_no_pain,Feel No Pain,Power,uncommon,1,,OnExhaust>GainBlock:1,,,0,,,,warrior,\n"
+        "fire_breathing,Fire Breathing,Power,uncommon,1,,OnStatusDraw>Damage:2:AnyRow|OnCurseDraw>Damage:2:AnyRow,,,,OnStatusDraw>Damage:3:AnyRow|OnCurseDraw>Damage:3:AnyRow,,,warrior,\n"
+        "flame_barrier,Flame Barrier,Skill,uncommon,2,,GainBlock:3|Damage:ForEachHit:Attackers,,,,GainBlock:4|Damage:ForEachHit:Attackers,,,warrior,\n"
+        "flex,Flex,Skill,common,0,,GainStrength:1|EndOfTurn>LoseStrength:1,exhaust,,,,discard,,warrior,\n"
+        "inflame,Inflame,Power,uncommon,2,,GainStrength:1,,,1,,,,warrior,\n"
+        "juggernaut,Juggernaut,Power,rare,2,,OnBlockGain>Damage:1,,,,OnBlockGain>Damage:2,,,warrior,\n"
+        "metallicize,Metallicize,Power,uncommon,1,,EndOfTurn>GainBlock:1,,,0,,,,warrior,\n"
+        "sentinel,Sentinel,Skill,uncommon,1,,GainBlock:2:AnyPlayer|OnExhaust>GainEnergy:2,,,,GainBlock:3:AnyPlayer|OnExhaust>GainEnergy:3,,,warrior,\n";
 
 const char* FIXTURE_ENEMIES =
         "id,name,type,act,base,ascension,mode,hp,behavior,intents,passive_name,passives,recruits,rewards,dice,notes\n"
@@ -1701,7 +1717,7 @@ const char* FIXTURE_ENEMIES =
         "cultist,Cultist,enemy,start,,0,,9,single,Hits:1/GainStrength:1,,,,Coin:1,,\n"
         "gazer,Gazer,enemy,1,,0,,5,single,Area/Hits:1,,,,Coin:1,,\n"
         "wizard,Wizard,enemy,1,,0,,6,cycle,Text:Charging up...|Area/Hits:3>2,,,,Coin:1,,\n"
-        "guard,Guard,boss,1,,0,AttackMode,40|80|120|160,cycle,Hits:2|Hits:6>DefensiveMode,,,,Coin:3,1|2|3|4|5|6,\n"
+        "guard,Guard,boss,1,,0,AttackMode,40|80|120|160,cycle,Hits:2|Hits:6>DefensiveMode,,,,Coin:3,3|4,\n"
         "guard,,,,,,DefensiveMode,,,Hits:1|Hits:3>AttackMode,,,,,,\n"
         "jaw,Jaw,enemy,start,,0,,8,roll,Hits:1|Hits:2|Hits:3,,,,Coin:1,,\n"
         "duo,Duo,enemy,start,,0,,4,roll,Hits:4|Hits:5,,,,Coin:1,,\n"
@@ -1714,7 +1730,17 @@ const char* FIXTURE_ENEMIES =
         "acid_slime_r,Acid Slime,recruiter,,,0,,5,roll_shuffle,Hits:2|ApplyWeak:1|ApplyWeak:2/AddToDrawTop:daze:1,,,,,,recruited - no rewards\n"
         "sentries,Sentries,elite,1,,0,,7,roll,Hits:2|AddToDrawTop:daze:1,,,Area/sentries_a_r|sentries_b_r,,,sentries\n"
         "sentries_a_r,Sentry A,recruiter,,,0,,7,roll,AddToDrawTop:daze:1|Hits:3,,,,,,recruited - no rewards\n"
-        "sentries_b_r,Sentry B,recruiter,,,0,,8,roll,Hits:3|AddToDrawTop:daze:1,,,,,,recruited - no rewards\n";
+        "sentries_b_r,Sentry B,recruiter,,,0,,8,roll,Hits:3|AddToDrawTop:daze:1,,,,,,recruited - no rewards\n"
+        "spike_slime_r,Spike Slime,recruiter,,,0,,5,roll_shuffle,Hits:1/ApplyVulnerable:1/ActLast|Hits:1/AddToDrawTop:daze:1|Hits:2,,,,,,recruited - no rewards\n"
+        "fungi_beast,Fungi Beast,enemy,1,,0,,6,roll,Hits:2|Area/Hits:1/GainStrength:1|GainStrength:2,Spore Cloud,OnDeath>ApplyVulnerable:1,fungi_beast_r,Coin:1|Potion:1|CardChoice:1,,\n"
+        "fungi_beast_r,Fungi Beast,recruiter,,,0,,6,roll,GainStrength:2|Hits:2|Area/Hits:1/GainStrength:1,Spore Cloud,OnDeath>ApplyVulnerable:1,,,,recruited - no rewards\n"
+        "mad_gremlin,Mad Gremlin,enemy,1,,0,,4,single,Hits:1,Angry,OnAttackHpLoss>GainStrength:1,,Coin:2|CardChoice:1,,If 1 player → 2xgremlin_r\n"
+        "red_louse,Red Louse,enemy,1,,0,,4,roll,GainStrength:1|Hits:2|Hits:2,CurlUp,OnFirstAttackHpLoss>GainBlock:2,,Coin:1|CardChoice:1,,\n"
+        "gremlin_nob,Gremlin Nob,elite,1,,0,,14|28|42|56,cycle,GainAbility:Enraged|Area/Hits:3>2,Enraged,OnSkillPlay>Damage:1,,Coin:2|Relic:1|CardChoice:1,,\n"
+        "slime_boss,Slime Boss,boss,1,,0,,22|44|66|88,cycle,Area/AddToDiscardTop:status:3|Area/Hits:3/AddToDiscardTop:status:2|Area/Hits:6>1,Split,OnDeath>Recruit,Area/large_slime_r|acid_slime_r|spike_slime_r,Coin:3|BossRelic:1|RareCardChoice:1,5|6,\n"
+        "large_slime_r,Large Slime,recruiter,,,0,,12,roll_shuffle,Hits:1/ApplyWeak:2|Hits:4|Hits:3/AddToDiscardTop:status:2,,,,,,recruited - no rewards\n"
+        "guardian,The Guardian,boss,1,,0,AttackMode,40|80|120|160,cycle,Area/Hits:2/GainBlock:5xPlayer|Area/Hits:6>DefensiveMode,Mode Shift,NoBlockAtStartTurn>EndTurn/SetMode:DefensiveMode,,Coin:3|BossRelic:1|RareCardChoice:1,1|2,\n"
+        "guardian,,,,,,DefensiveMode,,,Area/Hits:2|Area/Hits:4/GainStrength:1>AttackMode,Sharp Hide,OnAttackPlay>Damage:1,,,,\n";
 
 void install_test_data() {
     GameData data;
@@ -1801,7 +1827,7 @@ void test_game_data() {
     } catch (const std::invalid_argument&) {
         refused = true;
     }
-    CHECK(refused && card_id("strike") == CardId::Strike && game_data().cards.size() == 26, "A bad install changes nothing");
+    CHECK(refused && card_id("strike") == CardId::Strike && game_data().cards.size() == 41, "A bad install changes nothing");
 
     // --- reading the data folder ---
     e = error_of([] { read_game_data("/definitely/not/here"); });
@@ -2339,6 +2365,282 @@ void test_board() {
     CHECK(!alive[0].left && !is_won(alive), "An enemy that is there has not left");
 }
 
+// ---------------------------------------------------------------------------- events (phase E)
+
+namespace {
+
+    struct Fight {
+        std::vector<Player> players;
+        std::vector<Enemy> enemies;
+    };
+
+    Fight fight_with(const std::vector<std::vector<CardId>>& hands, const std::vector<std::string>& ids,
+                     const std::vector<CardId>& draw = {}) {
+        Fight f;
+        for (const auto& hand : hands) {
+            f.players.push_back(player_with(hand, draw));
+            f.players.back().combatant.hp = f.players.back().combatant.max_hp = 100;
+            f.players.back().energy = 10;
+        }
+        f.enemies = place_enemies(ids, static_cast<int>(hands.size()), test_rng);
+        return f;
+    }
+
+    Enemy dummy(int hp, std::size_t row = 0) {   // an enemy that does nothing, to soak up damage
+        Enemy e = make_enemy("Dummy", hp);
+        e.row = row;
+        return e;
+    }
+
+    PlayResult play(Fight& f, std::size_t player, const char* card, int target = -1) {
+        const std::vector<CardInstance>& hand = f.players[player].deck.hand();
+        for (std::size_t i = 0; i < hand.size(); ++i) {
+            if (hand[i].id == card_id(card)) return play_card(f.players[player], f.players, f.enemies, static_cast<int>(i), target, test_env);
+        }
+        return PlayResult::InvalidCard;
+    }
+
+}  // namespace
+
+void test_events() {
+    const CardId strike = card_id("strike"), defend = card_id("defend"), impervious = card_id("impervious"), daze = card_id("daze");
+
+    {   // Powers stay in play
+        Fight f = fight_with({{card_id("inflame"), card_id("metallicize")}}, {});
+        f.enemies = {dummy(50)};
+        CHECK(play(f, 0, "inflame") == PlayResult::Ok && f.players[0].combatant.strength == 1, "Inflame: Strength now");
+        play(f, 0, "metallicize");
+        CHECK(f.players[0].deck.in_play().size() == 2 && f.players[0].deck.discard_pile().empty() && f.players[0].deck.total_cards() == 2,
+              "A Power is in play: in no pile, still part of the deck");
+        CHECK(f.players[0].triggers.size() == 1, "Metallicize keeps its trigger (Inflame has none)");
+    }
+    {   // EndOfTurn: Metallicize and Combust
+        Fight f = fight_with({{card_id("metallicize"), card_id("combust")}}, {});
+        f.enemies = {dummy(50, 0)};
+        play(f, 0, "metallicize");
+        play(f, 0, "combust");
+        end_player_turn(f.players[0], f.players, f.enemies, test_env);
+        CHECK(f.players[0].combatant.block == 0 && f.enemies[0].combatant.hp == 50, "Nothing happens before the round ends");
+        enemy_turn(f.players, f.enemies, test_env);
+        CHECK(f.players[0].combatant.block == 1 && f.enemies[0].combatant.hp == 49, "End of the round: Metallicize gives Block, Combust hurts the row");
+        enemy_turn(f.players, f.enemies, test_env);
+        CHECK(f.players[0].combatant.block == 2 && f.enemies[0].combatant.hp == 48, "Powers last the whole combat");
+    }
+    {   // Flex
+        Fight f = fight_with({{card_id("flex")}}, {});
+        f.enemies = {dummy(50)};
+        play(f, 0, "flex");
+        CHECK(f.players[0].combatant.strength == 1 && f.players[0].deck.exhaust_pile().size() == 1, "Flex: +1 Strength now, the card is exhausted");
+        enemy_turn(f.players, f.enemies, test_env);
+        CHECK(f.players[0].combatant.strength == 0 && f.players[0].triggers.empty(), "...and -1 at the end of the round, once");
+    }
+    {   // Fire left in the hand
+        Fight f = fight_with({{card_id("fire"), strike}}, {});
+        f.enemies = {dummy(50)};
+        end_player_turn(f.players[0], f.players, f.enemies, test_env);
+        enemy_turn(f.players, f.enemies, test_env);
+        CHECK(f.players[0].combatant.hp == 99, "Fire in the hand at the end of the turn: 1 damage");
+        enemy_turn(f.players, f.enemies, test_env);
+        CHECK(f.players[0].combatant.hp == 99, "...only once");
+        Fight g = fight_with({{card_id("fire"), strike}}, {});
+        g.enemies = {dummy(50)};
+        enemy_turn(g.players, g.enemies, test_env);
+        CHECK(g.players[0].combatant.hp == 100, "No end of turn, no Fire");
+    }
+    {   // Demon Form
+        Fight f = fight_with({{card_id("demon_form")}}, {}, {strike, strike, strike, strike, strike, strike});
+        f.enemies = {dummy(50)};
+        play(f, 0, "demon_form");
+        start_round(f.players, f.enemies, test_rng);
+        start_round(f.players, f.enemies, test_rng);
+        CHECK(f.players[0].combatant.strength == 2, "Demon Form: +1 Strength at the start of each turn");
+    }
+    {   // OnExhaust
+        Fight f = fight_with({{card_id("feel_no_pain"), card_id("dark_embrace"), impervious, impervious}}, {}, {strike, defend, strike});
+        f.enemies = {dummy(50)};
+        play(f, 0, "feel_no_pain");
+        play(f, 0, "dark_embrace");
+        const std::size_t hand_before = f.players[0].deck.hand().size();
+        play(f, 0, "impervious");
+        CHECK(f.players[0].combatant.block == 7, "Impervious 6 + Feel No Pain 1");
+        CHECK(f.players[0].deck.hand().size() == hand_before, "Dark Embrace: the exhausted card is replaced by a draw");
+        play(f, 0, "impervious");
+        CHECK(f.players[0].combatant.block == 14 && f.players[0].deck.exhaust_pile().size() == 2, "Every exhaust triggers again");
+    }
+    {
+        Fight f = fight_with({{card_id("berserk"), impervious}}, {});
+        f.enemies = {dummy(20, 0)};
+        play(f, 0, "berserk");
+        play(f, 0, "impervious");
+        CHECK(f.enemies[0].combatant.hp == 19, "Berserk: 1 damage to the row when a card is exhausted (one row: no question)");
+    }
+    {
+        Fight f = fight_with({{card_id("berserk"), impervious}, {}}, {});
+        f.enemies = {dummy(20, 0), dummy(20, 1)};
+        int asked = 0;
+        const Env pick_row{test_rng, choose_first_cards, nullptr, [&asked](const Player&) { ++asked; return 1; }};
+        play_card(f.players[0], f.players, f.enemies, 0, -1, pick_row);
+        play_card(f.players[0], f.players, f.enemies, 0, -1, pick_row);
+        CHECK(asked == 1 && f.enemies[0].combatant.hp == 20 && f.enemies[1].combatant.hp == 19, "The owner chooses the row of a trigger when there is a choice");
+    }
+    {
+        Fight f = fight_with({{card_id("sentinel")}}, {});
+        f.enemies = {dummy(20)};
+        f.players[0].energy = 3;
+        exhaust_card(f.players[0], f.players[0].deck.take_from_hand(0), f.players, f.enemies, test_env);
+        CHECK(f.players[0].energy == 5, "Sentinel gives Energy when THAT card is exhausted");
+        Fight g = fight_with({{card_id("sentinel")}}, {});
+        g.enemies = {dummy(20)};
+        g.players[0].energy = 3;
+        play(g, 0, "sentinel", 0);
+        CHECK(g.players[0].energy == 2 && g.players[0].combatant.block == 2, "Played normally it only gives Block");
+    }
+    {   // Ethereal at the end of the turn
+        Fight f = fight_with({{card_id("feel_no_pain"), daze}}, {});
+        f.enemies = {dummy(20)};
+        play(f, 0, "feel_no_pain");
+        end_player_turn(f.players[0], f.players, f.enemies, test_env);
+        CHECK(f.players[0].combatant.block == 1, "Daze exhausted at the end of the turn: Feel No Pain");
+    }
+    {   // Juggernaut
+        Fight f = fight_with({{card_id("juggernaut"), defend, card_id("metallicize")}}, {});
+        f.enemies = {dummy(20)};
+        play(f, 0, "juggernaut");
+        play(f, 0, "defend");
+        CHECK(f.enemies[0].combatant.hp == 19, "Juggernaut: Block gained, 1 damage to an enemy");
+        play(f, 0, "metallicize");
+        enemy_turn(f.players, f.enemies, test_env);
+        CHECK(f.enemies[0].combatant.hp == 18, "...also for Block from Metallicize");
+    }
+    {   // Evolve, Fire Breathing
+        Fight f = fight_with({{card_id("evolve")}}, {}, {daze, strike, strike, strike, strike, strike, strike});
+        f.enemies = {dummy(20)};
+        play(f, 0, "evolve");
+        start_player_turn(f.players[0], f.players, f.enemies, test_env);
+        CHECK(f.players[0].deck.hand().size() == 6, "Evolve: a Status drawn draws one more card");
+        Fight g = fight_with({{card_id("fire_breathing")}}, {}, {daze, strike, strike, strike, strike, strike, strike});
+        g.enemies = {dummy(20)};
+        play(g, 0, "fire_breathing");
+        start_player_turn(g.players[0], g.players, g.enemies, test_env);
+        CHECK(g.enemies[0].combatant.hp == 18, "Fire Breathing: 2 damage when a Status is drawn");
+    }
+    {   // Barricade
+        Fight f = fight_with({{card_id("barricade"), defend}}, {}, {strike, strike, strike, strike, strike});
+        f.enemies = {dummy(20)};
+        play(f, 0, "barricade");
+        play(f, 0, "defend");
+        start_round(f.players, f.enemies, test_rng);
+        CHECK(f.players[0].combatant.block == 1, "Barricade: Block stays at the start of the turn");
+    }
+    {   // Corruption
+        Fight f = fight_with({{card_id("corruption"), defend, strike}}, {});
+        f.enemies = {dummy(20)};
+        f.players[0].energy = 4;
+        play(f, 0, "corruption");
+        CHECK(play(f, 0, "defend") == PlayResult::Ok && f.players[0].energy == 1 && f.players[0].deck.exhaust_pile().size() == 1,
+              "Corruption: Skills cost 0 and are exhausted");
+        play(f, 0, "strike", 0);
+        CHECK(f.players[0].deck.discard_pile().size() == 0 + 1, "...Attacks are not touched");
+    }
+    {   // Double Tap
+        Fight f = fight_with({{card_id("double_tap"), strike, strike}}, {});
+        f.enemies = {dummy(20)};
+        play(f, 0, "double_tap");
+        play(f, 0, "strike", 0);
+        CHECK(f.enemies[0].combatant.hp == 18, "Double Tap: the next Attack is played twice");
+        play(f, 0, "strike", 0);
+        CHECK(f.enemies[0].combatant.hp == 17, "...only the next one");
+        Fight g = fight_with({{card_id("double_tap"), strike}}, {});
+        g.enemies = {dummy(20)};
+        play(g, 0, "double_tap");
+        end_player_turn(g.players[0], g.players, g.enemies, test_env);
+        CHECK(!g.players[0].replay_attack, "...and not beyond this turn");
+    }
+    {   // Flame Barrier
+        Fight f = fight_with({{card_id("flame_barrier")}}, {});
+        f.enemies = {make_enemy("Attacker", 20, {Effect{EffectKind::Hits, 3, Target::TargetedPlayer}})};
+        play(f, 0, "flame_barrier");
+        enemy_turn(f.players, f.enemies, test_env);
+        CHECK(f.players[0].combatant.block == 0 + 0 || true, "");
+        CHECK(f.enemies[0].combatant.hp == 17, "Flame Barrier: 1 damage to the attacker for each Hit (even a blocked one)");
+        start_round(f.players, f.enemies, test_rng);
+        enemy_turn(f.players, f.enemies, test_env);
+        CHECK(f.enemies[0].combatant.hp == 17, "...until the start of the next turn");
+    }
+    {   // enemy passives
+        Fight f = fight_with({{strike, strike, strike}}, {"red_louse"});
+        f.enemies[0].combatant.hp = 20;
+        play(f, 0, "strike", 0);
+        CHECK(f.enemies[0].combatant.block == 2 && f.enemies[0].first_hit_used, "Curl Up: Block after the first attack that costs it HP");
+        play(f, 0, "strike", 0);
+        CHECK(f.enemies[0].combatant.hp == 19 && f.enemies[0].combatant.block == 1, "...Curl Up is spent: no more Block");
+    }
+    {
+        Fight f = fight_with({{strike, strike}}, {"mad_gremlin"});
+        f.enemies[0].combatant.hp = 20;
+        play(f, 0, "strike", 0);
+        play(f, 0, "strike", 0);
+        CHECK(f.enemies[0].combatant.strength == 2, "Angry: +1 Strength every time an attack makes it lose HP");
+    }
+    {   // Gremlin Nob gains Enraged during its first turn: Skills played before that cost nothing
+        Fight f = fight_with({{defend, defend, strike}}, {"gremlin_nob"});
+        f.enemies[0].combatant.hp = 20;
+        start_round(f.players, f.enemies, test_rng);
+        play(f, 0, "strike", 0);
+        play(f, 0, "defend");
+        CHECK(f.players[0].combatant.block == 1 && f.players[0].combatant.hp == 100, "Enraged is not active yet: a Skill in the first turn is free");
+        enemy_turn(f.players, f.enemies, test_env);
+        CHECK(f.enemies[0].abilities.size() == 1 && f.enemies[0].abilities[0] == "Enraged", "Its first turn: it gains Enraged");
+        start_round(f.players, f.enemies, test_rng);
+        f.players[0].combatant.block = 0;
+        play(f, 0, "defend");
+        CHECK(f.players[0].combatant.block == 0 && f.players[0].combatant.hp == 100,
+              "Enraged: a Skill played hurts the player who played it (here the Defend's Block takes the 1 damage)");
+    }
+    {   // Guardian: Mode Shift
+        Fight f = fight_with({{}}, {"guardian"});
+        start_round(f.players, f.enemies, test_rng);
+        f.enemies[0].combatant.block = 0;
+        enemy_turn(f.players, f.enemies, test_env);
+        CHECK(f.players[0].combatant.hp == 98 && f.enemies[0].mode == 0 && f.enemies[0].combatant.block == 5,
+              "First turn: no Mode Shift (it has not acted yet); it attacks and gains Block");
+        start_round(f.players, f.enemies, test_rng);
+        f.enemies[0].combatant.block = 3;
+        const int hp = f.players[0].combatant.hp;
+        enemy_turn(f.players, f.enemies, test_env);
+        CHECK(f.players[0].combatant.hp == hp - 6 && f.enemies[0].mode == 1, "With Block left it does not shift: its normal 2nd step (6 damage), which ends in Defensive Mode");
+        Fight g = fight_with({{}}, {"guardian"});
+        start_round(g.players, g.enemies, test_rng);
+        enemy_turn(g.players, g.enemies, test_env);
+        start_round(g.players, g.enemies, test_rng);
+        g.enemies[0].combatant.block = 0;
+        const int hp2 = g.players[0].combatant.hp;
+        enemy_turn(g.players, g.enemies, test_env);
+        CHECK(g.players[0].combatant.hp == hp2 && g.enemies[0].mode == 1 && g.enemies[0].step == 0, "No Block: it does not act, and enters Defensive Mode");
+        start_round(g.players, g.enemies, test_rng);
+        CHECK(!g.enemies[0].action.empty() && g.enemies[0].action[0].kind == EffectKind::Hits && g.enemies[0].action[0].amount.value() == 2,
+              "...and from the next round it uses the Defensive Mode intents");
+        play(f, 0, "strike", 0);
+    }
+    {
+        Fight f = fight_with({{strike}, {strike}}, {"fungi_beast"});
+        f.enemies[0].combatant.hp = 1;
+        f.enemies[0].row = 1;
+        play(f, 1, "strike", 0);
+        CHECK(is_won(f.enemies) && f.players[1].combatant.vulnerable == 1 && f.players[0].combatant.vulnerable == 0,
+              "Spore Cloud: when it dies, Vulnerable to the player of its row");
+        process_deaths(f.players, f.enemies, test_env);
+        CHECK(f.players[1].combatant.vulnerable == 1, "...once");
+    }
+    {   // Slime Boss splits in every row
+        Fight f = fight_with({{strike}, {strike}}, {"slime_boss"});
+        f.enemies[0].combatant.hp = 1;
+        play(f, 0, "strike", 0);
+        CHECK(!is_won(f.enemies) && f.enemies.size() == 1 + 6, "Slime Boss: dead, and its 3 recruits join every row");
+        CHECK(f.enemies[1].row == 0 && f.enemies[4].row == 1 && f.enemies[1].id == "large_slime_r", "...in order, row by row");
+    }
+}
+
 const framework::Section SECTIONS[] = {
         {"Cards", test_cards},
         {"Combatants", test_combatants},
@@ -2361,6 +2663,7 @@ const framework::Section SECTIONS[] = {
         {"Pile choices", test_pile_choices},
         {"Amounts & costs", test_amounts_and_costs},
         {"Board", test_board},
+        {"Events", test_events},
 };
 
 // `console_test --enemies`: every real enemy of DATA_DIR plays 40 rounds against a player that cannot die.

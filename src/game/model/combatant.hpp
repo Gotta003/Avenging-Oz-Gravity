@@ -17,11 +17,21 @@ struct Combatant {
     bool lost_hp=false;
 };
 
+struct Trigger {
+    Effect effect;
+    bool once=false;
+};
+
 struct Player {
     Combatant combatant;
     int energy=0;
     Deck deck;
     bool draw_blocked=false;
+    std::vector<Trigger> triggers;
+    bool retain_block=false;
+    bool corruption=false;
+    bool replay_attack=false;
+    int reflect=0;
 };
 
 struct Enemy {
@@ -36,6 +46,10 @@ struct Enemy {
     std::size_t row=0;
     bool boss=false;
     bool left=false;
+    bool first_hit_used=false;
+    bool death_handled=false;
+    bool acted=false;
+    std::vector<std::string> abilities;
 };
 
 Player make_warrior();
