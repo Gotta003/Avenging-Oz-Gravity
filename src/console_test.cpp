@@ -57,7 +57,7 @@
 // If a rule changes, change it here, in one place.
 // ============================================================
 namespace expect {
-constexpr int warrior_hp = 9;
+constexpr int warrior_hp = 10;
 constexpr int start_energy = 3;
 constexpr int deck_size = 10;
 constexpr int bash_vulnerable = 1;

@@ -84,44 +84,56 @@ namespace {
     constexpr Target EVERYONE=Target::AllPlayers;
 
     constexpr KindInfo KINDS[] = {
-        {"Hits",                 EffectKind::Hits,                 Shape::Amount,        FOE,  VICTIM, ""},
-        {"Damage",               EffectKind::Damage,               Shape::Amount,        FOE,  VICTIM, ""},
-        {"LoseHP",               EffectKind::LoseHP,               Shape::Amount,        SELF, SELF,   ""},
-        {"GainBlock",            EffectKind::GainBlock,            Shape::Amount,        SELF, SELF,   ""},
-        {"GainStrength",         EffectKind::GainStrength,         Shape::Amount,        SELF, SELF,   ""},
-        {"LoseStrength",         EffectKind::LoseStrength,         Shape::Amount,        SELF, SELF,   ""},
-        {"GainEnergy",           EffectKind::GainEnergy,           Shape::Amount,        SELF, SELF,   ""},
-        {"DoubleBlock",          EffectKind::DoubleBlock,          Shape::None,          SELF, SELF,   ""},
-        {"DoubleStrength",       EffectKind::DoubleStrength,       Shape::None,          SELF, SELF,   ""},
-        {"ApplyVulnerable",      EffectKind::ApplyVulnerable,      Shape::Amount,        FOE,  VICTIM, ""},
-        {"ApplyWeak",            EffectKind::ApplyWeak,            Shape::Amount,        FOE,  VICTIM, ""},
-        {"Draw",                 EffectKind::Draw,                 Shape::Amount,        SELF, SELF,   ""},
-        {"BlockDraw",            EffectKind::BlockDraw,            Shape::None,          SELF, SELF,   ""},
-        {"RetainBlock",          EffectKind::RetainBlock,          Shape::None,          SELF, SELF,   ""},
-        {"MaxBlock",             EffectKind::MaxBlock,             Shape::Amount,        SELF, SELF,   ""},
-        {"Daze",                 EffectKind::AddToDrawTop,         Shape::Amount,        SELF, VICTIM, "daze"},
-        {"AddToDrawTop",         EffectKind::AddToDrawTop,         Shape::CardAndAmount, SELF, VICTIM, ""},
-        {"Exhaust",              EffectKind::Exhaust,              Shape::Amount,        SELF, SELF,   ""},
-        {"ExhaustHand",          EffectKind::ExhaustHand,          Shape::ExhaustHand,   SELF, SELF,   ""},
-        {"PickFromExhaust",      EffectKind::PickFromExhaust,      Shape::None,          SELF, SELF,   ""},
-        {"PickFromDiscardToTop", EffectKind::PickFromDiscardToTop, Shape::None,          SELF, SELF,   ""},
-        {"FromHandToTop",        EffectKind::FromHandToTop,        Shape::Amount,        SELF, SELF,   ""},
-        {"DrawPlayNoCost",       EffectKind::DrawPlayNoCost,       Shape::None,          SELF, SELF,   ""},
-        {"AttackReplay",         EffectKind::AttackReplay,         Shape::None,          SELF, SELF,   ""},
-        {"Modify",               EffectKind::Modify,               Shape::Modify,        SELF, SELF,   ""},
-        {"Cost",                 EffectKind::Cost,                 Shape::Amount,        SELF, SELF,   ""},
-        {"AddToDiscardTop",      EffectKind::AddToDiscardTop,      Shape::CardAndAmount, SELF, VICTIM, "", true},
-        {"Summon",               EffectKind::Summon,               Shape::Id,            SELF, SELF,   "", true},
-        {"Recruit",              EffectKind::Recruit,              Shape::None,          SELF, SELF,   "", true},
-        {"GainAbility",          EffectKind::GainAbility,          Shape::Name,          SELF, SELF,   "", true},
-        {"LoseCoin",             EffectKind::LoseCoin,             Shape::Amount,        SELF, EVERYONE, "", true},
-        {"Leave",                EffectKind::Leave,                Shape::None,          SELF, SELF,   "", true},
-        {"EndCombat",            EffectKind::EndCombat,            Shape::None,          SELF, SELF,   "", true},
-        {"EndTurn",              EffectKind::EndTurn,              Shape::None,          SELF, SELF,   "", true},
-        {"SetMode",              EffectKind::SetMode,              Shape::Name,          SELF, SELF,   "", true},
-        {"Text",                 EffectKind::Text,                 Shape::Words,         SELF, SELF,   "", true},
-        {"Area",                 EffectKind::Area,                 Shape::None,          SELF, SELF,   "", true},
-        {"ActLast",              EffectKind::ActLast,              Shape::None,          SELF, SELF,   "", true},
+    {"Hits",                 EffectKind::Hits,                 Shape::Amount,        FOE,  VICTIM, ""},
+    {"Damage",               EffectKind::Damage,               Shape::Amount,        FOE,  VICTIM, ""},
+    {"LoseHP",               EffectKind::LoseHP,               Shape::Amount,        SELF, SELF,   ""},
+    {"GainBlock",            EffectKind::GainBlock,            Shape::Amount,        SELF, SELF,   ""},
+    {"GainStrength",         EffectKind::GainStrength,         Shape::Amount,        SELF, SELF,   ""},
+    {"LoseStrength",         EffectKind::LoseStrength,         Shape::Amount,        SELF, SELF,   ""},
+    {"GainEnergy",           EffectKind::GainEnergy,           Shape::Amount,        SELF, SELF,   ""},
+    {"DoubleBlock",          EffectKind::DoubleBlock,          Shape::None,          SELF, SELF,   ""},
+    {"DoubleStrength",       EffectKind::DoubleStrength,       Shape::None,          SELF, SELF,   ""},
+    {"ApplyVulnerable",      EffectKind::ApplyVulnerable,      Shape::Amount,        FOE,  VICTIM, ""},
+    {"ApplyWeak",            EffectKind::ApplyWeak,            Shape::Amount,        FOE,  VICTIM, ""},
+    {"Draw",                 EffectKind::Draw,                 Shape::Amount,        SELF, SELF,   ""},
+    {"BlockDraw",            EffectKind::BlockDraw,            Shape::None,          SELF, SELF,   ""},
+    {"RetainBlock",          EffectKind::RetainBlock,          Shape::None,          SELF, SELF,   ""},
+    {"MaxBlock",             EffectKind::MaxBlock,             Shape::Amount,        SELF, SELF,   ""},
+    {"Daze",                 EffectKind::AddToDrawTop,         Shape::Amount,        SELF, VICTIM, "daze"},
+    {"AddToDrawTop",         EffectKind::AddToDrawTop,         Shape::CardAndAmount, SELF, VICTIM, ""},
+    {"Exhaust",              EffectKind::Exhaust,              Shape::Amount,        SELF, SELF,   ""},
+    {"ExhaustHand",          EffectKind::ExhaustHand,          Shape::ExhaustHand,   SELF, SELF,   ""},
+    {"PickFromExhaust",      EffectKind::PickFromExhaust,      Shape::None,          SELF, SELF,   ""},
+    {"PickFromDiscardToTop", EffectKind::PickFromDiscardToTop, Shape::None,          SELF, SELF,   ""},
+    {"FromHandToTop",        EffectKind::FromHandToTop,        Shape::Amount,        SELF, SELF,   ""},
+    {"DrawPlayNoCost",       EffectKind::DrawPlayNoCost,       Shape::None,          SELF, SELF,   ""},
+    {"AttackReplay",         EffectKind::AttackReplay,         Shape::None,          SELF, SELF,   ""},
+    {"Modify",               EffectKind::Modify,               Shape::Modify,        SELF, SELF,   ""},
+    {"Cost",                 EffectKind::Cost,                 Shape::Amount,        SELF, SELF,   ""},
+    // potions
+    {"RemoveWeak",           EffectKind::RemoveWeak,           Shape::None,          SELF, SELF,   ""},
+    {"RemoveVulnerable",     EffectKind::RemoveVulnerable,     Shape::None,          SELF, SELF,   ""},
+    {"GainHP",               EffectKind::GainHP,               Shape::Amount,        SELF, SELF,   ""},
+    {"SkillReplay",          EffectKind::SkillReplay,          Shape::None,          SELF, SELF,   ""},
+    {"Potion",               EffectKind::GainPotion,           Shape::Amount,        SELF, SELF,   ""},
+    {"SetHP",                EffectKind::SetHP,                Shape::Amount,        SELF, SELF,   ""},
+    {"ChangeDie",            EffectKind::ChangeDie,            Shape::None,          SELF, SELF,   ""},
+    {"MaxHPLoss",            EffectKind::MaxHPLoss,            Shape::Amount,        SELF, SELF,   ""},
+    {"PickDiscardtoHand",    EffectKind::PickDiscardToHand,    Shape::Name,          SELF, SELF,   ""},
+    {"ExhaustUpTo",          EffectKind::ExhaustUpTo,          Shape::Amount,        SELF, SELF,   ""},   // written "Exhaust<3"
+    // enemy-only
+    {"AddToDiscardTop",      EffectKind::AddToDiscardTop,      Shape::CardAndAmount, SELF, VICTIM, "", true},
+    {"Summon",               EffectKind::Summon,               Shape::Id,            SELF, SELF,   "", true},
+    {"Recruit",              EffectKind::Recruit,              Shape::None,          SELF, SELF,   "", true},
+    {"GainAbility",          EffectKind::GainAbility,          Shape::Name,          SELF, SELF,   "", true},
+    {"LoseCoin",             EffectKind::LoseCoin,             Shape::Amount,        SELF, EVERYONE, "", true},
+    {"Leave",                EffectKind::Leave,                Shape::None,          SELF, SELF,   "", true},
+    {"EndCombat",            EffectKind::EndCombat,            Shape::None,          SELF, SELF,   "", true},
+    {"EndTurn",              EffectKind::EndTurn,              Shape::None,          SELF, SELF,   "", true},
+    {"SetMode",              EffectKind::SetMode,              Shape::Name,          SELF, SELF,   "", true},
+    {"Text",                 EffectKind::Text,                 Shape::Words,         SELF, SELF,   "", true},
+    {"Area",                 EffectKind::Area,                 Shape::None,          SELF, SELF,   "", true},
+    {"ActLast",              EffectKind::ActLast,              Shape::None,          SELF, SELF,   "", true},
     };
 
     std::vector<std::string> split(const std::string& text, char delimiter) {
@@ -293,7 +305,7 @@ namespace {
     }
 
     bool target_allowed(EffectKind kind, Target target, EffectOwner owner) {
-        const bool card=(owner==EffectOwner::Card);
+        const bool card=(owner!=EffectOwner::Enemy);
         switch (kind) {
             case EffectKind::Damage:
                 return card ? in(target, {Target::SingleEnemy, Target::AnyRow, Target::AllEnemies, Target::Attackers, Target::Self}) : in(target, {Target::TargetedPlayer, Target::AllPlayers});
@@ -304,6 +316,7 @@ namespace {
                             : in(target, {Target::TargetedPlayer, Target::AllPlayers});
             case EffectKind::GainBlock:
             case EffectKind::GainStrength:
+            case EffectKind::GainHP:
                 return card ? in(target, {Target::Self, Target::AnyPlayer, Target::AllPlayers})
                             : in(target, {Target::Self, Target::EnemyId});
             case EffectKind::AddToDrawTop:
@@ -341,17 +354,22 @@ Effect parse_effect(const std::string& text, EffectOwner owner) {
     const std::size_t arrow=rest.find('>');
     if (arrow!=std::string::npos) {
         parse_prefix(rest.substr(0, arrow), effect);
-        if (owner==EffectOwner::Card) {
-            switch (effect.prefix) {
-                case Prefix::OnDeath:
-                case Prefix::OnLeave:
-                case Prefix::OnSkillPlay:
-                case Prefix::OnAttackPlay:
-                case Prefix::OnAttackHpLoss:
-                case Prefix::NoBlockAtStartTurn:
-                    fail("\""+rest.substr(0, arrow)+"\" is only valid for enemies");
-                default:
-                    break;
+        if (owner!=EffectOwner::Enemy) {
+            if (owner==EffectOwner::Potion && effect.prefix==Prefix::OnDeath) {
+                //Potion may react to death of owner
+            }
+            else {
+                switch (effect.prefix) {
+                    case Prefix::OnDeath:
+                    case Prefix::OnLeave:
+                    case Prefix::OnSkillPlay:
+                    case Prefix::OnAttackPlay:
+                    case Prefix::OnAttackHpLoss:
+                    case Prefix::NoBlockAtStartTurn:
+                        fail("\""+rest.substr(0, arrow)+"\" is only valid for enemies");
+                    default:
+                        break;
+                }
             }
         }
         rest=rest.substr(arrow+1);
@@ -360,8 +378,12 @@ Effect parse_effect(const std::string& text, EffectOwner owner) {
         }
     }
     //2) Kind name, with an optional repeat in front
-    const std::vector<std::string> parts=split(rest, ':');
-    const std::string& head=parts[0];
+    std::vector<std::string> parts=split(rest, ':');
+    if (parts[0].compare(0, 8, "Exhaust<")==0 && parts[0].size()>8) {
+        parts.insert(parts.begin()+1, parts[0].substr(8));
+        parts[0]="ExhaustUpTo";
+    }
+    const std::string head=parts[0];
     const KindInfo* info=nullptr;
     std::string repeat_text;
     for (const KindInfo& kind : KINDS) {
@@ -379,7 +401,7 @@ Effect parse_effect(const std::string& text, EffectOwner owner) {
     if (info==nullptr) {
         fail("unknown effect kind \""+ head + "\"");
     }
-    if (info->enemy_only && owner==EffectOwner::Card) {
+    if (info->enemy_only && owner!=EffectOwner::Enemy) {
         fail("\""+std::string(info->name)+"\" is only valid for enemies");
     }
     effect.kind=info->kind;
@@ -390,7 +412,7 @@ Effect parse_effect(const std::string& text, EffectOwner owner) {
     //3) Arguments
     std::vector<std::string> args(parts.begin()+1, parts.end());
     bool target_given=false;
-    Target target=(owner==EffectOwner::Card) ? info->card_target : info->enemy_target;
+    Target target=(owner!=EffectOwner::Enemy) ? info->card_target : info->enemy_target;
     if (info->shape==Shape::Words) {
         std::string words;
         for (std::size_t i=0; i<args.size(); ++i) {
@@ -407,7 +429,7 @@ Effect parse_effect(const std::string& text, EffectOwner owner) {
         if (!is_id(id)) {
             fail("bad enemy id \""+id+"\" in \""+text+"\"");
         }
-        if (owner==EffectOwner::Card) {
+        if (owner!=EffectOwner::Enemy) {
             fail("\"Enemy=id\" is only valid for enemies (in \""+text+"\"");
         }
         target=Target::EnemyId;
@@ -510,7 +532,7 @@ Effect parse_effect(const std::string& text, EffectOwner owner) {
         }
     }
     //4) Rules that need the whole effect
-    if (target==Target::TargetedPlayer && owner==EffectOwner::Card) {
+    if (target==Target::TargetedPlayer && owner!=EffectOwner::Enemy) {
         fail("TargetedPlayer is only valid for enemies (in \""+text+"\"");
     }
     if (effect.kind==EffectKind::Cost && effect.prefix!=Prefix::IfLostHP) {

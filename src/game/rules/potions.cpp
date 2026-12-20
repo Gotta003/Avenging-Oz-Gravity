@@ -104,3 +104,28 @@ bool give_random_potion(Player &player, std::mt19937 &rng) {
     }
     return give_potion(player, std::uniform_int_distribution<std::size_t>(0, count-1)(rng));
 }
+
+void save_fallen_players(std::vector<Player> &players, std::vector<Enemy> &enemies, const Env &env) {
+    for (Player& player : players) {
+        if (player.combatant.hp>0) {
+            continue;
+        }
+        for (std::size_t slot=0; slot<player.potions.size(); ++slot) {
+            const PotionData& potion=installed_potions()[player.potions[slot]];
+            std::vector<Effect> saving;
+            for (const Effect& effect : potion.effects) {
+                if (effect.prefix==Prefix::OnDeath) {
+                    Effect now=effect;
+                    now.prefix=Prefix::None;
+                    saving.push_back(now);
+                }
+            }
+            if (saving.empty()) {
+                continue;
+            }
+            player.potions.erase(player.potions.begin()+static_cast<std::ptrdiff_t>(slot));
+            apply_effects(saving, player.combatant, players, enemies, -1, env);
+            break;
+        }
+    }
+}

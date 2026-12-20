@@ -15,14 +15,10 @@ namespace {
     const std::vector<std::string> COLUMNS = {"id", "name", "price", "play_condition", "effects"};
 
     std::string id_of(const std::string& text) {
-        if (text.empty()) {
-            fail("empty id");
-        }
+        if (text.empty()) fail("empty id");
         for (char c : text) {
-            const bool ok=(c>='a' && c<='z') || (c>='0' && c<='9') || c=='_';
-            if (!ok) {
-                fail("bad id \""+text+"\"");
-            }
+            const bool ok = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
+            if (!ok) fail("bad id \"" + text + "\" (use lowercase letters, digits and '_')");
         }
         return text;
     }
@@ -60,7 +56,7 @@ std::vector<PotionData> load_potions(const CsvTable &table) {
         potion.id=row.in_column("id", id_of);
         const auto seen=first_line.find(potion.id);
         if (seen!=first_line.end()) {
-            row.fail("id", "duplicate id \""+potion.id+"\" (first on line "+std::to_string(seen->second)+")");
+            row.fail("id", "duplicate id \"" + potion.id + "\" (first on line " + std::to_string(seen->second) + ")");
         }
         first_line[potion.id]=row.line();
         potion.name=row.required("name");
