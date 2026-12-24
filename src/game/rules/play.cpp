@@ -86,9 +86,14 @@ PlayResult play_card(
     }
     const CardInstance played=source.deck.take_from_hand(index);
     const CardType type= get_card_def(played.id).type;
+    ++source.cards_played;
     apply_effects(effects, source.combatant, players, enemies, target_index, env, x);
     if(type==CardType::Attack && source.replay_attack) {
         source.replay_attack=false;
+        apply_effects(effects, source.combatant, players, enemies, target_index, env, x);
+    }
+    if (type==CardType::Skill && source.replay_skill) {
+        source.replay_skill=false;
         apply_effects(effects, source.combatant, players, enemies, target_index, env, x);
     }
     AfterPlay after_play=variant.after_play;
