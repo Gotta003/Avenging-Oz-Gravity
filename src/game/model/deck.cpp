@@ -136,3 +136,12 @@ void Deck::end_of_combat() {
     exhaust_pile_.clear();
     in_play_.clear();
 }
+
+CardInstance Deck::take_from_draw_pile(std::size_t index) {
+    assert(index<draw_pile_.size());
+    CardInstance card=draw_pile_[index];
+    draw_pile_.erase(draw_pile_.begin()+static_cast<std::ptrdiff_t>(index));
+    return card;
+}
+
+int shuffles() const;

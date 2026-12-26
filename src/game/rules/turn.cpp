@@ -2,8 +2,11 @@
 // Created by gotta-franco on 12/4/26.
 //
 #include "game/rules/turn.hpp"
+#include <algorithm>
 #include "game/model/constants.hpp"
+#include "game/rules/board.hpp"
 #include "game/rules/effects.hpp"
+#include "game/rules/events.hpp"
 #include "game/rules/intent.hpp"
 #include "game/rules/board.hpp"
 #include "game/rules/events.hpp"
@@ -16,8 +19,16 @@ namespace {
         }
         player.draw_blocked = false;
         player.reflect = 0;
+        player.cards_played=0;
     }
-}
+
+    void end_of_turn_cleanup(Player& player) {
+        player.replay_attack=false;
+        player.replay_skill=false;
+        player.combatant.max_hp+=player.max_hp_lost;
+        player.max_hp_lost=0;
+    }
+} //namespace
 
 void start_player_turn(Player& player, std::mt19937& rng) {
     begin_turn(player);
@@ -31,6 +42,7 @@ void start_player_turn(Player& player, std::vector<Player>& players, std::vector
 }
 
 void end_player_turn(Player& player) {
+    end_of_turn_cleanup(player);
     for (std::size_t i=0; i<player.deck.hand().size();) {
         if (get_card_def(player.deck.hand()[i].id).keywords.ethereal) {
             player.deck.exhaust(player.deck.take_from_hand(i));
@@ -43,7 +55,7 @@ void end_player_turn(Player& player) {
 }
 
 void end_player_turn(Player& player, std::vector<Player>& players, std::vector<Enemy>& enemies, const Env& env) {
-    player.replay_attack=false;
+    end_of_turn_cleanup(player);
     collect_hand_end_effects(player);
     std::vector<CardInstance> ethereal;
     for(std::size_t i=0; i<player.deck.hand().size();) {
@@ -134,4 +146,13 @@ int start_round(std::vector<Player>& players, std::vector<Enemy>& enemies, const
 
 int start_round(std::vector<Player>& players, std::vector<Enemy>& enemies, std::mt19937& rng) {
     return start_round(players, enemies, Env{rng, choose_first_cards});
+}
+
+int end_die_phase(std::vector<Player>& players, std::vector<Enemy>& enemies, const Env& env) {
+    if(!env.die || !env.die->open) {
+        return 0;
+    }
+    env.die->open=false;
+    fire_dice_relics(players, enemies, env, env.die->value);
+    return env.die->value;
 }

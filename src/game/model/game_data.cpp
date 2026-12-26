@@ -94,3 +94,16 @@ std::size_t potion_index(const std::string &id) {
 const std::vector<PotionData> &installed_potions() {
     return installed_data.potions;
 }
+
+const std::vector<RelicData>& installed_relics() {
+    return installed_data.relics;
+}
+
+std::size_t relic_index(const std::string& id) {
+    for(std::size_t i=0; i<installed_data.relics.size(); ++i) {
+        if(installed_data.relics[i].id==id) {
+            return i;
+        }
+    }
+    throw std::out_of_range("unknown relic \""+id+"\"");
+}

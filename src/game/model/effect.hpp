@@ -11,6 +11,12 @@ enum class EffectKind {
     // potions (data/potions.csv)
     RemoveWeak, RemoveVulnerable, GainHP, SkillReplay, GainPotion, SetHP, ChangeDie, MaxHPLoss,
     PickDiscardToHand, ExhaustUpTo,
+    //relics
+    Scry, RetainEnergy, RetainAnyCard, CapHP, AddAttackDamage, GainCoin, RerollDie, AddValueToDie, SubValueToDie, TriggerDieRelic,
+    //relics rules
+    NoCurses, NoGoldObtain, NoPotions, NoRest, NoSmith, NoPathRestriction,
+    //relics no fights
+    Upgrade, RemoveCard, Transform, CardReward, RareCardReward, ObtainRelic, GainCurse, DiscardRelic, AddUse, BuyRandomPotion, BuyRandomRelic,
     // enemy-only kinds (see data/FORMAT.md, section 2)
     AddToDiscardTop, Summon, Recruit, GainAbility, LoseCoin, Leave, EndCombat, EndTurn, SetMode, Text,
     Area, ActLast  // flags of an intent, not real effects
@@ -57,7 +63,7 @@ struct Amount {
 };
 
 enum class Prefix {
-    None, OnExhaust, StartOfTurn, EndOfTurn, OnStatusDraw, OnCurseDraw, OnBlockGain, OnFirstAttackHpLoss, IfLostHP, IfKill, Dice, OnDeath, OnLeave, OnSkillPlay, OnAttackPlay, OnAttackHpLoss, NoBlockAtStartTurn
+    None, OnExhaust, StartOfTurn, EndOfTurn, OnStatusDraw, OnCurseDraw, OnBlockGain, OnFirstAttackHpLoss, IfLostHP, IfKill, Dice, AfterAttack, OnDeath, OnLeave, OnSkillPlay, OnAttackPlay, OnAttackHpLoss, NoBlockAtStartTurn
 };
 
 struct Effect {

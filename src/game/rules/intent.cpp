@@ -27,7 +27,7 @@ Enemy spawn_enemy(const EnemyData& data, int player_count, std::mt19937& rng) {
     return enemy;
 }
 
-int choose_intents(std::vector<Enemy>& enemies, std::mt19937& rng){
+int choose_intents(std::vector<Enemy>& enemies, std::mt19937& rng, int forced_die){
     int die=0;
     for(Enemy& enemy : enemies){
         if(enemy.id.empty() || enemy.combatant.hp<=0){
@@ -36,7 +36,7 @@ int choose_intents(std::vector<Enemy>& enemies, std::mt19937& rng){
         const EnemyData& data=enemy_data(enemy.id);
         if(rolls(data.behavior)) {
             if(die==0) {
-                die=std::uniform_int_distribution<int>(1, 6)(rng);
+                die=forced_die>0 ? forced_die : std::uniform_int_distribution<int>(1, 6)(rng);
             }
             if(!enemy.layout.empty()) {
                 set_intent(enemy, enemy.layout[intent_index_for_die(enemy.layout.size(), die)]);

@@ -1,1 +1,79 @@
 id,name,type,price,effects,notes
+akabeko,Akabeko,common,6,OncePerCombat>GainStrength:1|AfterAttack>LoseStrength:1,Activated by the player. The Strength lasts until the end of his next Attack.
+anchor,Anchor,common,6,StartCombat>GainBlock:2,
+bag_of_preparation,Bag of Preparation,common,7,StartCombat>Draw:2,
+bird_faced_urn,Bird-Faced Urn,common,9,OnPowerPlay>GainBlock:1,
+blood_vial,Blood Vial,common,6,StartCombat>GainHP:1,
+blue_candle,Blue Candle,common,7,OncePerCombat>Exhaust<=2,Activated by the player. Up to 2 cards.
+calipers,Calipers,common,6,OncePerCombat>RetainBlock,Activated by the player: the Block is kept only at the next turn change.
+captain_wheel,Captain’s Wheel,common,8,Dice1>GainBlock:3,
+centennial_puzzle,Centennial Puzzle,common,8,OncePerCombat>OnHPLoss>Draw:3,
+charon_ashes,Charon’s Ashes,common,7,Dice12>Exhaust:1|Damage:2,Damage: enemy chosen by the owner.
+dead_branch,Dead Branch,common,9,OncePerCombat>Draw:ExhaustPile,Activated by the player: one card for every card in the exhaust pile.
+dolly_mirror,Dolly’s Mirror,common,7,Dice1>TriggerDieRelic,The owner chooses another of his Dice relics and its effects resolve again.
+du_vu_doll,Du-vu Doll,common,7,OnCurseDraw>GainStrength:1|EndOfTurn>LoseStrength:1,Every Curse drawn gives its own +1 and its own -1 at the end of the turn.
+duality,Duality,common,8,Dice2>GainBlock:2|Dice4>Damage:2,
+gambling_chip,Gambling Chip,common,6,OncePerRoom>RerollDie,Activated by the player in the die phase (before the Dice relics fire).
+golden_eye,Golden Eye,common,7,OncePerCombat>Scry:3,Activated by the player. Look at the top 3 cards of the draw pile and discard any of them.
+golden_idol,Golden Idol,common,4,EndCombat>GainCoin:1,
+gremlin_horn,Gremlin Horn,common,8,Dice4>Draw:1|Dice5>GainEnergy:1,
+happy_flower,Happy Flower,common,6,Dice34>GainEnergy:1,
+horn_cleat,Horn Cleat,common,6,Dice12>GainBlock:1,
+ice_cream,Ice Cream,common,7,Always>RetainEnergy,Unused Energy is kept at the end of the turn.
+incense_burner,Incense Burner,common,11,Dice6>MaxHPLoss:1,
+ink_bottle,Ink Bottle,common,6,Dice56>Draw:1,
+lantern,Lantern,common,6,StartCombat>GainEnergy:1,
+meat_on_the_bone,Meat on the Bone,common,8,EndCombat>HP<4>SetHP:4,
+mercury_hourglass,Mercury Hourglass,common,6,Dice12>Damage:1:AnyRow,
+molten_egg,Molten Egg,common,8,OnAttackAdded>Upgrade:1:Added|AddUse:3,AddUse:3 = count a use; at 3 the relic is discarded.
+mummified_hand,Mummified Hand,common,10,OncePerCombat>OnPowerPlay>GainEnergy:2,
+mutagen,Mutagen,common,6,StartCombat>GainStrength:1|EndOfTurn>LoseStrength:1,
+necronomicon,Necronomicon,common,9,Dice1>AttackReplay,The next Attack of the turn is played twice (the AttackReplay of Double Tap).
+nilry_codex,Nilrty’s Codex,common,7,Dice2>Draw:1|Dice4>TriggerDieRelic:2,TriggerDieRelic:2 = resolve again one of the owner's relics that has a Dice2 effect.
+ninja_scroll,Ninja Scroll,common,6,OncePerCombat>Hits:1|Hits:1,Activated by the player (needs an enemy).
+oddly_smooth_stone,Oddly Smooth Stone,common,7,Dice4>GainBlock:2:AnyPlayer,
+old_coin,Old Coin,common,,OnObtain>GainCoin:10|DiscardRelic,The relic can’t appear during merchant or event for that it has no cost
+omamori,Omamori,common,5,Always>NoCurses,
+orichalcum,Orichalcum,common,5,EndOfTurn>NoBlock>GainBlock:1,
+peach_pipe,Peach Pipe,common,8,OnRest>RemoveCard:1,
+pen_nib,Pen Nib,common,8,Dice5>ApplyVulnerable:1,
+pocketwatch,Pocketwatch,common,9,Dice3>Draw:3,
+red_mask,Red Mask,common,7,Dice56>ApplyWeak:1,
+red_skull,Red Skull,common,9,OncePerCombat>OnPileShuffle>GainStrength:1,
+regal_pillow,Regal Pillow,common,6,OnRest>GainHP:3,
+runic_pyramid,Runic Pyramid,common,6,OncePerCombat>RetainAnyCard,Activated by the player: at the end of this turn the hand is not discarded.
+self_forming_clay,Self-Forming Clay,common,8,OncePerCombat>OnHPLoss>GainBlock:3,
+ssserpent_head,Ssserpent Head,common,6,OnEnterEvent>GainCoin:2,
+stone_calendar,Stone Calendar,common,7,Dice4>Damage:4,
+strike_dummy,Strike Dummy,common,8,OnAttackPlay>Strike>AddAttackDamage:1,Strike = card with Strike in its name.
+sundal,Sundial,common,8,Dice2>GainEnergy:2,
+the_abacus,The Abacus,common,6,OncePerRoom>AddValueToDie:1,Activated by the player in the die phase.
+the_boot,The Boot,common,5,Dice456>Damage:1,
+the_courier,The Courier,common,6,OncePerCombat>BuyRandomPotion||BuyRandomRelic,Activated by the player during the combat: he chooses a random potion or a random relic and may buy it or not.
+toolbox,Toolbox,common,7,OncePerRoom>SubValueToDie:1,Activated by the player in the die phase.
+toxic_egg,Toxic Egg,common,8,OnSkillAdded>Upgrade:1:Added|AddUse:3,
+tungsten_rod,Tungsten Rod,common,8,Dice5>GainBlock:1:AllPlayers||GainBlock:3,The owner chooses one of the two.
+vajra,Vajra,common,7,Dice2>GainStrength:1|AfterAttack>LoseStrength:1,
+war_paint,War Paint,common,8,OnObtain>Upgrade:1:Defend|Upgrade:1:Skill|DiscardRelic,Defend = a starting-deck Defend; Skill = any Skill (Defend included) chosen by the player.
+whetstone,Whetstone,common,7,OnObtain>Upgrade:1:Strike|Upgrade:1:Attack|DiscardRelic,Strike = a starting-deck Strike; Attack = any Attack (Strike included) chosen by the player.
+wing_boots,Wing Boots,common,7,OnPathChoice>NoPathRestriction|AddUse:3,
+astrolabe,Astrolabe,boss,,OnObtain>Upgrade:3|DiscardRelic,
+black_blood,Black Blood,boss,,EndCombat>GainHP:2,
+calling_bell,Calling Bell,boss,,OnObtain>ObtainRelic:3|GainCurse:1|DiscardRelic,
+coffee_dripper,Coffee Dripper,boss,,StartOfTurn>GainEnergy:1|Always>NoRest,
+cursed_key,Cursed Key,boss,,StartOfTurn>GainEnergy:1|OnObtain>GainCurse:2,
+ectoplasm,Ectoplasm,boss,,StartOfTurn>GainEnergy:1|Always>NoGoldObtain,
+empty_cage,Empty Cage,boss,,OnObtain>RemoveCard:2|DiscardRelic,
+enchiridion,Enchiridion,boss,,OnObtain>RareCardReward:5|DiscardRelic,5 = number of choices.
+frozen_core,Frozen Core,boss,,EndOfTurn>GainBlock:1,
+fusion_hammer,Fusion Hammer,boss,,StartOfTurn>GainEnergy:1|Always>NoSmith,
+holy_water,Holy Water,boss,,TwicePerCombat>GainEnergy:1,Activated by the player.
+mark_of_pain,Mark of Pain,boss,,StartOfTurn>GainEnergy:1|Always>CapHP:6,HP can never be above 6 (max HP is not reduced).
+orrery,Orrery,boss,,OnObtain>4xCardReward|DiscardRelic,
+pandora_box,Pandora’s Box,boss,,OnObtain>Transform:3|DiscardRelic,
+ring_of_the_serpent,Ring of the Serpent,boss,,StartOfTurn>Draw:1,
+snecko_eye,Snecko Eye,boss,,Dice12>Draw:2|Dice34>GainEnergy:1|Dice56>Daze:1,
+sozu,Sozu,boss,,StartOfTurn>GainEnergy:1|Always>NoPotions,
+tiny_house,Tiny House,boss,,OnObtain>CardReward|Potion:1|GainCoin:3|Upgrade:1|DiscardRelic,
+white_beast_statue,White Beast Statue,boss,,EndCombat>Potion:1,
+wrist_blade,Wrist Blade,boss,,OnAttackPlay>Cost0>AddAttackDamage:1,

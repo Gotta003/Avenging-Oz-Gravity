@@ -110,6 +110,10 @@ void end_combat(Player& player) {
     player.corruption=false;
     player.replay_attack=false;
     player.reflect=0;
+    player.replay_skill=false;
+    player.cards_played=0;
+    player.combatant.max_hp+=player.max_hp_lost;
+    player.max_hp_lost=0;
     Combatant& c=player.combatant;
     c.block=0;
     c.strength=0;

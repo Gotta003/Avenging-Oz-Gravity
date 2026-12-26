@@ -7,6 +7,11 @@
 
 enum class Pile {Discard, Exhaust};
 
+struct DieState {
+    int value=0;
+    bool open=false;
+};
+
 struct Env {
     std::mt19937& rng;
     std::function<std::vector<std::size_t>(const Player&, std::size_t count)> choose_cards;
@@ -15,6 +20,10 @@ struct Env {
     std::function<int(const Player&)> choose_enemy;
     int* coins=nullptr;
     std::function<std::vector<std::size_t>(const Player&, std::size_t max)> choose_up_to_cards;
+    DieState* die= nullptr;
+    std::function<std::vector<std::size_t>(const Player&, std::vector<CardInstance>& top)> scry;
+    std::function<std::size_t(const Player&, std::size_t count)> choose_option;
+    std::function<std::size_t(const Player&, const std::vector<std::size_t>& relic_slots)> choose_relic;
 };
 
 inline std::vector<std::size_t> choose_first_cards(const Player&, std::size_t count) {

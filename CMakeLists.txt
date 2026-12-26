@@ -41,6 +41,8 @@ add_library(game_core STATIC
 		src/game/rules/rewards.cpp
 		src/game/rules/potions.cpp
 		src/game/loader/potion_loader.cpp
+        src/game/loader/relic_loader.cpp
+		src/game/rules/relics.cpp
 )
 target_include_directories(game_core PUBLIC src)
 

@@ -12,6 +12,7 @@
 #include "game/rules/effects.hpp"
 #include "game/model/constants.hpp"
 #include "game/rules/rules.hpp"
+#include "game/rules/potions.hpp"
 
 namespace {
     constexpr int MAX_DEPTH=16;
@@ -189,6 +190,10 @@ void draw_cards(Player& owner, int count, std::vector<Player>& players, std::vec
     }
 }
 
+void run_owner_effect(const Effect& effect, Player& owner, std::vector<Player>& players, std::vector<Enemy>& enemies, const Env& env) {
+    run_trigger_effect(effect, owner, players, enemies, env);
+}
+
 void fire_event(Prefix event, Player& owner, std::vector<Player>& players, std::vector<Enemy>& enemies, const Env& env) {
     if(owner.combatant.hp<=0) {
         return;
@@ -311,6 +316,7 @@ bool start_of_turn_shift(Enemy& enemy) {
 }
 
 void process_deaths(std::vector<Player>& players, std::vector<Enemy>& enemies, const Env& env) {
+    save_fallen_players(players, enemies, env);
     for(std::size_t i=0; i<enemies.size(); ++i) {
         if(enemies[i].combatant.hp>0 || enemies[i].left || enemies[i].death_handled || enemies[i].id.empty()) {
             continue;

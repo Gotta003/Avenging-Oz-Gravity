@@ -5,6 +5,7 @@
 
 void exhaust_card(Player& owner, const CardInstance& card, std::vector<Player>& players, std::vector<Enemy>& enemies, const Env& env);
 void draw_cards(Player& owner, int count, std::vector<Player>& players, std::vector<Enemy>& enemies, const Env& env);
+void run_owner_effect(const Effect& effect, Player& owner, std::vector<Player>& players, std::vector<Enemy>& enemies, const Env& env);
 void fire_event(Prefix event, Player& owner, std::vector<Player>& players, std::vector<Enemy>& enemies, const Env& env);
 bool card_resolved(Player& owner, const CardInstance& card);
 void collect_hand_end_effects(Player& owner);

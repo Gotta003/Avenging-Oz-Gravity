@@ -22,6 +22,12 @@ struct Trigger {
     bool once=false;
 };
 
+struct RelicState {
+    std::size_t relic=0;
+    std::vector<int> used_combat;
+    std::vector<int> used_room;
+};
+
 struct Player {
     Combatant combatant;
     int energy=0;
@@ -35,6 +41,12 @@ struct Player {
     int cards_played=0;
     int max_hp_lost=0;
     std::vector<std::size_t> potions;
+    std::vector<RelicState> relics;
+    bool retain_energy=false;
+    bool retain_hand=false;
+    bool retain_block_once=false;
+    int hp_cap=0;
+    int attack_bonus=0;
     int reflect=0;
 };
 

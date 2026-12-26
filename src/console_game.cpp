@@ -4,6 +4,9 @@
 //   console_game 42       fixed seed (the same fight every time)
 //
 // Commands:  <card> [target]   play a card (both numbered from 1)
+//            p <slot> [target] use a potion (free, any time of your turn)
+//            r <slot> [target] activate a relic (free, your turn; the ones with no event)
+//            d                 close the die phase (the Dice relics fire; also done by your first card or by e)
 //            e                 end your turn
 //            q                 quit
 
@@ -15,6 +18,8 @@
 #include "game/model/deck.hpp"
 #include "game/rules/env.hpp"
 #include "game/rules/play.hpp"
+#include "game/rules/potions.hpp"
+#include "game/rules/relics.hpp"
 #include "game/rules/targeting.hpp"
 #include "game/view/text.hpp"
 #include "game/rules/board.hpp"
@@ -132,7 +137,7 @@ namespace {
 // ----------------------------------------------------------------- input
 
     struct Command {
-        enum class Kind { Play, End, Quit, Invalid };
+        enum class Kind { Play, Potion, Relic, Die, End, Quit, Invalid };
         Kind kind = Kind::Invalid;
         int card = -1;     // 0-based index into the hand
         int target = -1;   // 0-based, or -1 when the player gave none
@@ -151,6 +156,23 @@ namespace {
         }
         if (word == "q") {
             command.kind = Command::Kind::Quit;
+            return command;
+        }
+        if (word == "d") {
+            command.kind = Command::Kind::Die;
+            return command;
+        }
+        if (word == "p" || word == "r") {
+            const bool relic = word == "r";
+            int slot = 0;
+            if (!(in >> slot) || slot < 1) return command;
+            command.card = slot - 1;
+            int target = 0;
+            if (in >> target) {
+                if (target < 1) return command;
+                command.target = target - 1;
+            }
+            command.kind = relic ? Command::Kind::Relic : Command::Kind::Potion;
             return command;
         }
 
@@ -251,6 +273,75 @@ namespace {
         }
     }
 
+// Asks which cards of the hand to exhaust, up to `most` (Purity Potion). An empty line: none.
+    std::vector<std::size_t> ask_up_to_cards(const Player& player, std::size_t most) {
+        print_hand(player);
+        while (true) {
+            std::cout << "Choose up to " << most << " card" << (most == 1 ? "" : "s") << " to exhaust (numbers separated by spaces, empty = none): " << std::flush;
+            std::string line;
+            if (!std::getline(std::cin, line)) return {};
+            std::istringstream in(line);
+            std::vector<std::size_t> chosen;
+            int number = 0;
+            bool ok = true;
+            while (in >> number) {
+                if (number < 1 || static_cast<std::size_t>(number) > player.deck.hand().size()) ok = false;
+                else chosen.push_back(static_cast<std::size_t>(number - 1));
+            }
+            std::vector<std::size_t> sorted = chosen;
+            std::sort(sorted.begin(), sorted.end());
+            if (ok && chosen.size() <= most && std::adjacent_find(sorted.begin(), sorted.end()) == sorted.end()) return chosen;
+            std::cout << "Pick at most " << most << " different cards of your hand.\n";
+        }
+    }
+
+    void print_potions(const Player& player) {
+        std::cout << "Potions:";
+        if (player.potions.empty()) std::cout << " none";
+        for (std::size_t i = 0; i < player.potions.size(); ++i) {
+            std::cout << "  " << (i + 1) << ") " << installed_potions()[player.potions[i]].name;
+        }
+        std::cout << "\n";
+    }
+
+    void print_relics(const Player& player) {
+        std::cout << "Relics:";
+        if (player.relics.empty()) std::cout << " none";
+        for (std::size_t i = 0; i < player.relics.size(); ++i) {
+            const RelicData& relic = installed_relics()[player.relics[i].relic];
+            bool activated = false;
+            for (const RelicTrigger& trigger : relic.triggers) activated = activated || trigger.event == RelicEvent::None;
+            std::cout << "  " << (i + 1) << ") " << relic.name << (activated ? " [r]" : "");
+        }
+        std::cout << "\n";
+    }
+
+    const char* relic_message(RelicResult result) {
+        switch (result) {
+            case RelicResult::Ok:               return "";
+            case RelicResult::InvalidSlot:      return "There is no relic in that slot.";
+            case RelicResult::NotActivated:     return "That relic works on its own: it cannot be activated by hand.";
+            case RelicResult::NoUsesLeft:       return "That relic has no uses left (this fight / this room).";
+            case RelicResult::ConditionNotMet:  return "You cannot use that relic now (the die phase is over).";
+            case RelicResult::NotYet:           return "That relic works outside the fights (not played yet).";
+            case RelicResult::MissingTarget:    return "That relic needs a target: r <slot> <number>.";
+            case RelicResult::InvalidTarget:    return "That is not a valid target.";
+        }
+        return "?";
+    }
+
+    const char* potion_message(PotionResult result) {
+        switch (result) {
+            case PotionResult::Ok:               return "";
+            case PotionResult::InvalidSlot:      return "There is no potion in that slot.";
+            case PotionResult::Passive:          return "That potion works on its own: it cannot be used by hand.";
+            case PotionResult::ConditionNotMet:  return "You cannot use that potion now (no player must have played a card yet, and the die phase must be open).";
+            case PotionResult::MissingTarget:    return "That potion needs a target: p <slot> <number>.";
+            case PotionResult::InvalidTarget:    return "That is not a valid target.";
+        }
+        return "?";
+    }
+
 // Asks which card of a pile to take (Headbutt: discard pile, Exhume: exhaust pile). Without input: the top card.
     std::size_t ask_pile_card(const Player& player, Pile pile) {
         const std::vector<CardInstance>& cards = pile == Pile::Discard ? player.deck.discard_pile() : player.deck.exhaust_pile();
@@ -303,9 +394,37 @@ int main(int argc, char** argv) {
     };
     const std::vector<Player>* board_players = nullptr;   // set once the fight exists
     const std::vector<Enemy>* board_enemies = nullptr;
-    const Env env{rng, ask_cards, ask_pile_card,
-                  [&](const Player&) { return ask_number("A trigger needs a row", static_cast<int>(board_players->size())); },
-                  [&](const Player&) { return ask_number("A trigger needs an enemy (number in the list)", static_cast<int>(board_enemies->size())); }};
+    DieState die_state;
+    Env env{rng, ask_cards, ask_pile_card,
+            [&](const Player&) { return ask_number("A trigger needs a row", static_cast<int>(board_players->size())); },
+            [&](const Player&) { return ask_number("A trigger needs an enemy (number in the list)", static_cast<int>(board_enemies->size())); },
+            nullptr, ask_up_to_cards};
+    env.die = &die_state;
+    env.scry = [](const Player&, const std::vector<CardInstance>& top) {
+        std::cout << "Scry - the top of your draw pile (next card first):\n";
+        for (std::size_t i = 0; i < top.size(); ++i) std::cout << "  " << (i + 1) << ") " << get_card_def(top[i].id).name << "\n";
+        std::cout << "Numbers to discard (e.g. 1 3), empty to keep all: " << std::flush;
+        std::string line;
+        std::getline(std::cin, line);
+        std::istringstream in(line);
+        std::vector<std::size_t> out;
+        for (std::size_t n; in >> n;) if (n >= 1 && n <= top.size()) out.push_back(n - 1);
+        return out;
+    };
+    env.choose_option = [&](const Player&, std::size_t count) {
+        std::cout << "Choose one option (1-" << count << "): " << std::flush;
+        std::string line;
+        std::getline(std::cin, line);
+        try { return static_cast<std::size_t>(std::max(1, std::stoi(line)) - 1); } catch (...) { return std::size_t{0}; }
+    };
+    env.choose_relic = [&](const Player& owner, const std::vector<std::size_t>& slots) {
+        std::cout << "Repeat which relic?\n";
+        for (std::size_t slot : slots) std::cout << "  " << (slot + 1) << ") " << installed_relics()[owner.relics[slot].relic].name << "\n";
+        std::cout << "> " << std::flush;
+        std::string line;
+        std::getline(std::cin, line);
+        try { return static_cast<std::size_t>(std::stoi(line) - 1); } catch (...) { return slots.front(); }
+    };
 
     try {
         install_game_data(read_game_data(DATA_DIR));
@@ -317,6 +436,13 @@ int main(int argc, char** argv) {
     std::vector<Player> players = {make_warrior()};
     for (Player& player : players) {
         player.deck.shuffle_draw_pile(rng);
+        give_random_potion(player, rng);   // two random potions to try them in the console
+        give_random_potion(player, rng);
+        // three random relics to try them in the console
+        std::vector<std::size_t> all;
+        for (std::size_t i = 0; i < installed_relics().size(); ++i) all.push_back(i);
+        std::shuffle(all.begin(), all.end(), rng);
+        for (std::size_t i = 0; i < all.size() && player.relics.size() < 3; ++i) give_relic(player, all[i]);
     }
     std::vector<Enemy> enemies;
     board_players = &players;
@@ -332,9 +458,18 @@ int main(int argc, char** argv) {
     if (enemies.empty()) enemies = place_enemies({"cultist_start"}, static_cast<int>(players.size()), rng);
 
     // ---- fight ----
+    begin_combat_relics(players, enemies, env);
     for (int round = 1;; ++round) {
         const int die = start_round(players, enemies, env);
-        if (die > 0) std::cout << "\n(enemy die: " << die << ")\n";
+        if (die > 0) std::cout << "\n(die: " << die << " - change it with potions / relics, then d, a card or e closes the die phase)\n";
+        auto close_die = [&]() {
+            const int final_die = end_die_phase(players, enemies, env);
+            if (final_die > 0) std::cout << "Die phase over: the die is " << final_die << ".\n";
+        };
+        auto victory = [&]() {
+            finish_combat_relics(players, enemies, env);
+            std::cout << "\nVictory! Every enemy is dead.\n";
+        };
 
         // Player phase. Only the first player is controlled for now.
         Player& me = players[0];
@@ -344,6 +479,9 @@ int main(int argc, char** argv) {
             if (redraw) {
                 print_state(round, players, enemies);
                 print_hand(me);
+                print_potions(me);
+                print_relics(me);
+                if (die_state.open) std::cout << "Die: " << die_state.value << " (open)\n";
                 redraw = false;
             }
             std::cout << "> " << std::flush;
@@ -364,8 +502,70 @@ int main(int argc, char** argv) {
                     std::cout << "Bye.\n";
                     return 0;
                 case Command::Kind::End:
+                    close_die();
                     turn_over = true;
                     break;
+                case Command::Kind::Die:
+                    if (!die_state.open) std::cout << "The die phase is over.\n";
+                    close_die();
+                    redraw = true;
+                    break;
+                case Command::Kind::Relic: {
+                    int target = command.target;
+                    if (target < 0) {
+                        int living = 0, only = -1;
+                        for (std::size_t i = 0; i < enemies.size(); ++i) {
+                            if (enemies[i].combatant.hp > 0) { only = static_cast<int>(i); ++living; }
+                        }
+                        if (living == 1) target = only;
+                    }
+                    const RelicResult result = use_relic(me, players, enemies, static_cast<std::size_t>(command.card), target, env);
+                    if (result != RelicResult::Ok) {
+                        std::cout << relic_message(result) << "\n";
+                    } else {
+                        std::cout << "You activate " << installed_relics()[me.relics[static_cast<std::size_t>(command.card)].relic].name << ".\n";
+                        redraw = true;
+                        if (is_won(enemies)) {
+                            victory();
+                            return 0;
+                        }
+                    }
+                    break;
+                }
+                case Command::Kind::Potion: {
+                    int target = command.target;
+                    if (target < 0 && static_cast<std::size_t>(command.card) < me.potions.size()) {
+                        for (const Effect& effect : installed_potions()[me.potions[static_cast<std::size_t>(command.card)]].effects) {
+                            if (effect.target == Target::SingleEnemy) {
+                                int only = -1, living = 0;
+                                for (std::size_t i = 0; i < enemies.size(); ++i) {
+                                    if (enemies[i].combatant.hp > 0) { only = static_cast<int>(i); ++living; }
+                                }
+                                if (living == 1) target = only;
+                            } else if (effect.target == Target::AnyRow && players.size() == 1) {
+                                target = 0;
+                            } else if (effect.target == Target::AnyPlayer && players.size() == 1) {
+                                target = 0;
+                            }
+                        }
+                    }
+                    std::string potion_name;
+                    if (static_cast<std::size_t>(command.card) < me.potions.size()) {
+                        potion_name = installed_potions()[me.potions[static_cast<std::size_t>(command.card)]].name;
+                    }
+                    const PotionResult result = use_potion(me, players, enemies, static_cast<std::size_t>(command.card), target, env);
+                    if (result != PotionResult::Ok) {
+                        std::cout << potion_message(result) << "\n";
+                    } else {
+                        std::cout << "You drink " << potion_name << ".\n";
+                        redraw = true;
+                        if (is_won(enemies)) {
+                            victory();
+                            return 0;
+                        }
+                    }
+                    break;
+                }
                 case Command::Kind::Play: {
                     int target = command.target;
                     if (target < 0) {
@@ -376,6 +576,7 @@ int main(int argc, char** argv) {
                     if (static_cast<std::size_t>(command.card) < me.deck.hand().size()) {
                         card_name = get_card_def(me.deck.hand()[command.card].id).name;
                     }
+                    if (die_state.open) close_die();   // the first card closes the die phase
                     const PlayResult result =
                             play_card(me, players, enemies, command.card, target, env);
                     if (result != PlayResult::Ok) {
@@ -384,7 +585,7 @@ int main(int argc, char** argv) {
                         std::cout << "You play " << card_name << ".\n";
                         redraw = true;
                         if (is_won(enemies)) {
-                            std::cout << "\nVictory! Every enemy is dead.\n";
+                            victory();
                             return 0;
                         }
                     }

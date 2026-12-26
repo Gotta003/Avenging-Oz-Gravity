@@ -38,6 +38,9 @@
 #include "game/rules/map.hpp"
 #include "game/rules/rewards.hpp"
 #include "game/rules/potions.hpp"
+#include "game/rules/relics.hpp"
+#include "game/loader/relic_loader.hpp"
+#include <filesystem>
 #include "game/loader/potion_loader.hpp"
 #include "game/rules/effects.hpp"
 #include "game/rules/env.hpp"
@@ -57,10 +60,10 @@
 // If a rule changes, change it here, in one place.
 // ============================================================
 namespace expect {
-constexpr int warrior_hp = 10;
-constexpr int start_energy = 3;
-constexpr int deck_size = 10;
-constexpr int bash_vulnerable = 1;
+    constexpr int warrior_hp = 9;
+    constexpr int start_energy = 3;
+    constexpr int deck_size = 10;
+    constexpr int bash_vulnerable = 1;
 }  // namespace expect
 
 // The dice and the player choices the rules need: always the same seed, always the first cards.
@@ -75,62 +78,62 @@ Enemy make_slime() { return make_enemy(enemy_data("slime")); }
 
 namespace framework {
 
-struct Counts {
-    int checks = 0;
-    int failures = 0;
-};
+    struct Counts {
+        int checks = 0;
+        int failures = 0;
+    };
 
-struct Section {
-    const char* name;
-    void (*run)();
-};
+    struct Section {
+        const char* name;
+        void (*run)();
+    };
 
-struct Result {
-    const char* name;
-    Counts counts;
-};
+    struct Result {
+        const char* name;
+        Counts counts;
+    };
 
-Counts current;  // counts of the section that is running
+    Counts current;  // counts of the section that is running
 
-void check(bool ok, const std::string& description, const char* file, int line) {
-    ++current.checks;
-    if (ok) {
-        std::cout << "  PASS  " << description << "\n";
-    } else {
-        ++current.failures;
-        std::cout << "  FAIL  " << description << "   (" << file << ":" << line << ")\n";
+    void check(bool ok, const std::string& description, const char* file, int line) {
+        ++current.checks;
+        if (ok) {
+            std::cout << "  PASS  " << description << "\n";
+        } else {
+            ++current.failures;
+            std::cout << "  FAIL  " << description << "   (" << file << ":" << line << ")\n";
+        }
     }
-}
 
-Result run_section(const Section& section) {
-    std::cout << "\n[ " << section.name << " ]\n";
-    current = Counts{};
-    section.run();
-    std::cout << "  -> " << (current.checks - current.failures) << "/" << current.checks
-              << " passed\n";
-    return Result{section.name, current};
-}
+    Result run_section(const Section& section) {
+        std::cout << "\n[ " << section.name << " ]\n";
+        current = Counts{};
+        section.run();
+        std::cout << "  -> " << (current.checks - current.failures) << "/" << current.checks
+                  << " passed\n";
+        return Result{section.name, current};
+    }
 
 // Prints the summary table and returns the total number of failures.
-int print_summary(const std::vector<Result>& results) {
-    int total_checks = 0;
-    int total_failures = 0;
+    int print_summary(const std::vector<Result>& results) {
+        int total_checks = 0;
+        int total_failures = 0;
 
-    std::cout << "\n==================== Summary ====================\n";
-    for (const Result& r : results) {
-        const int passed = r.counts.checks - r.counts.failures;
-        std::cout << "  " << std::left << std::setw(14) << r.name << std::right
-                  << std::setw(3) << passed << "/" << std::left << std::setw(3)
-                  << r.counts.checks << std::right
-                  << (r.counts.failures == 0 ? "  ok" : "  FAILED") << "\n";
-        total_checks += r.counts.checks;
-        total_failures += r.counts.failures;
+        std::cout << "\n==================== Summary ====================\n";
+        for (const Result& r : results) {
+            const int passed = r.counts.checks - r.counts.failures;
+            std::cout << "  " << std::left << std::setw(14) << r.name << std::right
+                      << std::setw(3) << passed << "/" << std::left << std::setw(3)
+                      << r.counts.checks << std::right
+                      << (r.counts.failures == 0 ? "  ok" : "  FAILED") << "\n";
+            total_checks += r.counts.checks;
+            total_failures += r.counts.failures;
+        }
+        std::cout << "  -------------------------------------------------\n";
+        std::cout << "  " << (total_checks - total_failures) << "/" << total_checks
+                  << " checks passed, " << total_failures << " failure(s)\n";
+        return total_failures;
     }
-    std::cout << "  -------------------------------------------------\n";
-    std::cout << "  " << (total_checks - total_failures) << "/" << total_checks
-              << " checks passed, " << total_failures << " failure(s)\n";
-    return total_failures;
-}
 
 }  // namespace framework
 
@@ -177,7 +180,7 @@ void test_cards() {
     CHECK(defend.cost == 1, "Defend costs 1");
     CHECK(defend.effects.size() == 1, "Defend has 1 effect");
     CHECK(defend.effects[0].kind == EffectKind::GainBlock && defend.effects[0].amount == 1 &&
-              defend.effects[0].target == Target::Self,
+          defend.effects[0].target == Target::Self,
           "Defend: 1 Block on self");
 
     const CardVariant& bash = get_card_def(CardId::Bash).base;
@@ -186,7 +189,7 @@ void test_cards() {
     CHECK(bash.effects[0].kind == EffectKind::Hits && bash.effects[0].amount == 2,
           "Bash effect 1: 2 hits");
     CHECK(bash.effects[1].kind == EffectKind::ApplyVulnerable &&
-              bash.effects[1].amount == expect::bash_vulnerable,
+          bash.effects[1].amount == expect::bash_vulnerable,
           "Bash effect 2: Vulnerable, applied after the hits");
 
     const CardInstance normal{CardId::Strike};
@@ -200,7 +203,7 @@ void test_cards() {
 void test_combatants() {
     Player warrior = make_warrior();
     CHECK(warrior.combatant.hp == expect::warrior_hp &&
-              warrior.combatant.max_hp == expect::warrior_hp,
+          warrior.combatant.max_hp == expect::warrior_hp,
           "Warrior starts at full HP");
     CHECK(warrior.energy == expect::start_energy, "Warrior starts with full Energy");
     CHECK(warrior.combatant.block == 0, "Warrior starts with 0 Block");
@@ -237,7 +240,7 @@ void test_deck() {
     Deck start = make_starting_deck();
     CHECK(start.total_cards() == expect::deck_size, "Starting deck has 10 cards");
     CHECK(start.draw_pile().size() == 10 && start.hand().empty() &&
-              start.discard_pile().empty() && start.exhaust_pile().empty(),
+          start.discard_pile().empty() && start.exhaust_pile().empty(),
           "All 10 cards start in the draw pile");
     CHECK(count_id(start.draw_pile(), CardId::Strike) == 5, "5 Strike");
     CHECK(count_id(start.draw_pile(), CardId::Defend) == 4, "4 Defend");
@@ -266,22 +269,22 @@ void test_deck() {
     cycle.shuffle_draw_pile(rng);
     cycle.draw(5, rng);
     CHECK(cycle.hand().size() == 5 && cycle.draw_pile().size() == 5 &&
-              cycle.discard_pile().empty(),
+          cycle.discard_pile().empty(),
           "After drawing 5: hand 5, draw 5, discard 0");
     cycle.discard_hand();
     CHECK(cycle.hand().empty() && cycle.discard_pile().size() == 5 &&
-              cycle.draw_pile().size() == 5,
+          cycle.draw_pile().size() == 5,
           "After discarding the hand: hand 0, discard 5, draw 5");
     cycle.draw(5, rng);
     CHECK(cycle.hand().size() == 5 && cycle.draw_pile().empty() &&
-              cycle.discard_pile().size() == 5,
+          cycle.discard_pile().size() == 5,
           "Second draw: hand 5, draw 0, discard 5");
     cycle.discard_hand();
     CHECK(cycle.discard_pile().size() == 10 && cycle.draw_pile().empty(),
           "Everything in the discard pile: discard 10, draw 0");
     cycle.draw(5, rng);
     CHECK(cycle.hand().size() == 5 && cycle.draw_pile().size() == 5 &&
-              cycle.discard_pile().empty(),
+          cycle.discard_pile().empty(),
           "Empty draw pile: discard reshuffled, hand 5, draw 5, discard 0");
     CHECK(cycle.total_cards() == 10, "Total is still 10 after the cycle");
 
@@ -385,7 +388,7 @@ void test_targeting() {
 
     auto all_enemies = resolve_targets(Target::AllEnemies, self, players, enemies, -1);
     CHECK(all_enemies.size() == 3 && all_enemies[0] == &enemies[0].combatant &&
-              all_enemies[2] == &enemies[2].combatant,
+          all_enemies[2] == &enemies[2].combatant,
           "AllEnemies returns every enemy in order");
 
     enemies[1].combatant.hp = 0;
@@ -409,7 +412,7 @@ void test_targeting() {
     CHECK(needs_target_choice(Target::SingleEnemy) && needs_target_choice(Target::AnyPlayer),
           "Single-target kinds need a choice");
     CHECK(!needs_target_choice(Target::Self) && !needs_target_choice(Target::AllEnemies) &&
-              !needs_target_choice(Target::AllPlayers),
+          !needs_target_choice(Target::AllPlayers),
           "Self and area kinds need no choice");
 }
 
@@ -464,7 +467,7 @@ void test_effects() {
     pair[1].combatant.vulnerable = 1;
     apply_effects({Effect{EffectKind::Hits, 1, Target::AllEnemies}}, hero, players, pair, -1, test_env);
     CHECK(pair[0].combatant.hp == 4 && pair[1].combatant.hp == 3 &&
-              pair[0].combatant.vulnerable == 0 && pair[1].combatant.vulnerable == 0,
+          pair[0].combatant.vulnerable == 0 && pair[1].combatant.vulnerable == 0,
           "AllEnemies hit: each enemy takes its own damage and token loss");
 
     apply_effects(strike, hero, players, pair, 7, test_env);
@@ -602,7 +605,7 @@ void test_play() {
     pile.draw(3, pile_rng);   // draw takes from the back: hand is Bash, Defend, Strike
     CardInstance taken = pile.take_from_hand(1);
     CHECK(taken.id == CardId::Defend && pile.hand().size() == 2 &&
-              pile.hand()[0].id == CardId::Bash && pile.hand()[1].id == CardId::Strike,
+          pile.hand()[0].id == CardId::Bash && pile.hand()[1].id == CardId::Strike,
           "take_from_hand removes and returns the chosen card");
     CHECK(pile.total_cards() == 2, "A card taken from the hand is in no pile");
     pile.add_to_discard(taken);
@@ -640,7 +643,7 @@ void test_play() {
     CHECK(me.energy == 2 && enemies[1].combatant.hp == 11,
           "Strike: costs 1 Energy, deals 1 damage");
     CHECK(me.deck.hand().size() == 2 && me.deck.discard_pile().size() == 1 &&
-              me.deck.discard_pile()[0].id == CardId::Strike,
+          me.deck.discard_pile()[0].id == CardId::Strike,
           "The played Strike moved from the hand to the discard pile");
     CHECK(me.deck.hand()[0].id == CardId::Defend && me.deck.hand()[1].id == CardId::Bash,
           "The rest of the hand keeps its order");
@@ -676,7 +679,7 @@ void test_play() {
     CHECK(play_card(hero, duel, foes, 0, 0, test_env) == PlayResult::InvalidTarget,
           "Strike on a dead enemy: InvalidTarget");
     CHECK(hero.energy == 3 && hero.deck.hand().size() == 2 && hero.deck.discard_pile().empty() &&
-              foes[1].combatant.hp == 12,
+          foes[1].combatant.hp == 12,
           "Refused plays cost no Energy and keep the card in the hand");
     CHECK(play_card(hero, duel, foes, 0, 1, test_env) == PlayResult::Ok, "Strike on the living enemy works");
 }
@@ -937,7 +940,7 @@ void test_effect_parser() {
     // --- plain effects and default targets ---
     Effect e = fx("Hits:2");
     CHECK(e.kind == EffectKind::Hits && e.amount == 2 && e.target == Target::SingleEnemy &&
-              e.repeat == 1 && e.prefix == Prefix::None,
+          e.repeat == 1 && e.prefix == Prefix::None,
           "Hits:2 on a card");
     CHECK(fx("Hits:2", foe).target == Target::TargetedPlayer, "Hits:2 on an enemy targets its player");
     const Effect expected_hits{EffectKind::Hits, 2, Target::SingleEnemy};
@@ -946,7 +949,7 @@ void test_effect_parser() {
           "GainBlock defaults to Self");
     CHECK(fx("GainBlock:2:AnyPlayer").target == Target::AnyPlayer, "Explicit target");
     CHECK(fx("ApplyWeak:1").target == Target::SingleEnemy &&
-              fx("ApplyWeak:1", foe).target == Target::TargetedPlayer,
+          fx("ApplyWeak:1", foe).target == Target::TargetedPlayer,
           "ApplyWeak default targets");
     CHECK(fx("Draw:3").kind == EffectKind::Draw && fx("Draw:3").amount == 3, "Draw:3");
     CHECK(fx("GainStrength:1", foe).target == Target::Self, "GainStrength defaults to Self");
@@ -964,7 +967,7 @@ void test_effect_parser() {
     CHECK(fx("Hits:Block").amount.terms == Terms({{1, Source::Block}}), "Hits:Block");
     e = fx("XxHits:1:AnyRow");
     CHECK(e.kind == EffectKind::Hits && e.amount == 1 && e.target == Target::AnyRow &&
-              e.repeat.terms == Terms({{1, Source::X}}),
+          e.repeat.terms == Terms({{1, Source::X}}),
           "XxHits:1:AnyRow");
     CHECK(fx("X+1xHits:1").repeat.terms == Terms({{1, Source::X}, {1, Source::None}}), "X+1xHits:1");
     e = fx("ExhaustedxHits:2");
@@ -972,7 +975,7 @@ void test_effect_parser() {
           "ExhaustedxHits:2");
     CHECK(fx("3xHits:1").repeat == 3, "3xHits:1");
     CHECK(fx("Damage:ForEachHit:Attackers").amount.terms == Terms({{1, Source::ForEachHit}}) &&
-              fx("Damage:ForEachHit:Attackers").target == Target::Attackers,
+          fx("Damage:ForEachHit:Attackers").target == Target::Attackers,
           "Damage:ForEachHit:Attackers");
 
     // --- prefixes ---
@@ -988,7 +991,7 @@ void test_effect_parser() {
     CHECK(e.prefix == Prefix::IfLostHP && e.kind == EffectKind::Cost && e.amount == 1, "IfLostHP>Cost:1");
     e = fx("Dice123>GainStrength:1:AnyPlayer");
     CHECK(e.prefix == Prefix::Dice && e.dice == std::vector<int>({1, 2, 3}) &&
-              e.kind == EffectKind::GainStrength && e.target == Target::AnyPlayer,
+          e.kind == EffectKind::GainStrength && e.target == Target::AnyPlayer,
           "Dice123>GainStrength:1:AnyPlayer");
 
     // --- kinds with special arguments ---
@@ -999,7 +1002,7 @@ void test_effect_parser() {
     CHECK(fx("Daze:2") == fx("AddToDrawTop:daze:2"), "Daze:N is AddToDrawTop:daze:N");
     CHECK(fx("ExhaustHand").text.empty() && fx("ExhaustHand:NonAttack").text == "NonAttack", "ExhaustHand filter");
     CHECK(fx("Modify:Skill:cost:0").text == "Skill:cost:0" &&
-              fx("Modify:Skill:after_play:exhaust").text == "Skill:after_play:exhaust",
+          fx("Modify:Skill:after_play:exhaust").text == "Skill:after_play:exhaust",
           "Modify");
     CHECK(fx("Exhaust:1").kind == EffectKind::Exhaust, "Exhaust:1");
 
@@ -1017,7 +1020,7 @@ void test_effect_parser() {
     CHECK(contains(parse_error(""), "empty effect"), "Error: empty text");
     CHECK(contains(parse_error("OnExhaust>"), "nothing after '>'"), "Error: prefix without effect");
     CHECK(contains(parse_error("Hits:2:TargetedPlayer"), "only valid for enemies") &&
-              parse_error("Hits:2:TargetedPlayer", foe).empty(),
+          parse_error("Hits:2:TargetedPlayer", foe).empty(),
           "Error: TargetedPlayer on a card only");
     CHECK(contains(parse_error("Cost:1"), "only valid after IfLostHP"), "Error: Cost without IfLostHP");
     CHECK(contains(parse_error("AddToDrawTop:daze"), "needs card:amount"), "Error: AddToDrawTop without amount");
@@ -1041,34 +1044,34 @@ void test_effect_parser() {
 namespace {
 
 // A player with a known hand, draw pile (first = top) and discard pile.
-Player player_with(const std::vector<CardId>& hand, const std::vector<CardId>& draw = {},
-                   const std::vector<CardId>& discard = {}) {
-    std::vector<CardInstance> cards;   // draw() takes from the back
-    for (auto it = draw.rbegin(); it != draw.rend(); ++it) cards.push_back(CardInstance{*it});
-    for (auto it = hand.rbegin(); it != hand.rend(); ++it) cards.push_back(CardInstance{*it});
-    Player player = make_warrior();
-    player.deck = Deck(cards);
-    std::mt19937 unused(1);
-    player.deck.draw(static_cast<int>(hand.size()), unused);
-    for (CardId id : discard) player.deck.add_to_discard(CardInstance{id});
-    return player;
-}
+    Player player_with(const std::vector<CardId>& hand, const std::vector<CardId>& draw = {},
+                       const std::vector<CardId>& discard = {}) {
+        std::vector<CardInstance> cards;   // draw() takes from the back
+        for (auto it = draw.rbegin(); it != draw.rend(); ++it) cards.push_back(CardInstance{*it});
+        for (auto it = hand.rbegin(); it != hand.rend(); ++it) cards.push_back(CardInstance{*it});
+        Player player = make_warrior();
+        player.deck = Deck(cards);
+        std::mt19937 unused(1);
+        player.deck.draw(static_cast<int>(hand.size()), unused);
+        for (CardId id : discard) player.deck.add_to_discard(CardInstance{id});
+        return player;
+    }
 
-std::vector<CardId> ids_of(const std::vector<CardInstance>& cards) {
-    std::vector<CardId> ids;
-    for (const CardInstance& c : cards) ids.push_back(c.id);
-    return ids;
-}
+    std::vector<CardId> ids_of(const std::vector<CardInstance>& cards) {
+        std::vector<CardId> ids;
+        for (const CardInstance& c : cards) ids.push_back(c.id);
+        return ids;
+    }
 
-using Ids = std::vector<CardId>;
+    using Ids = std::vector<CardId>;
 
 // Runs effects of a card on one player and nothing else.
-void run(const std::vector<Effect>& effects, Player& player, const Env& env = test_env) {
-    std::vector<Player> players = {player};
-    std::vector<Enemy> none;
-    apply_effects(effects, players[0].combatant, players, none, -1, env);
-    player = players[0];
-}
+    void run(const std::vector<Effect>& effects, Player& player, const Env& env = test_env) {
+        std::vector<Player> players = {player};
+        std::vector<Enemy> none;
+        apply_effects(effects, players[0].combatant, players, none, -1, env);
+        player = players[0];
+    }
 
 }  // namespace
 
@@ -1131,11 +1134,11 @@ void test_card_effects() {
     // --- Exhaust: the player chooses, unless there is no choice ---
     int asked = 0;
     const Env pick_last{test_rng, [&asked](const Player& pl, std::size_t count) {
-                            ++asked;
-                            std::vector<std::size_t> idx;
-                            for (std::size_t i = pl.deck.hand().size() - count; i < pl.deck.hand().size(); ++i) idx.push_back(i);
-                            return idx;
-                        }};
+        ++asked;
+        std::vector<std::size_t> idx;
+        for (std::size_t i = pl.deck.hand().size() - count; i < pl.deck.hand().size(); ++i) idx.push_back(i);
+        return idx;
+    }};
     p = player_with({strike, defend, bash});
     run({Effect{EffectKind::Exhaust, 1, Target::Self}}, p, pick_last);
     CHECK(asked == 1 && ids_of(p.deck.hand()) == Ids({strike, defend}) && ids_of(p.deck.exhaust_pile()) == Ids({bash}),
@@ -1213,7 +1216,7 @@ void test_effect_list() {
     // --- new enemy-only kinds ---
     Effect e = parse_effect("AddToDiscardTop:fire:2", foe);
     CHECK(e.kind == EffectKind::AddToDiscardTop && e.text == "fire" && e.amount.value() == 2 &&
-              e.target == Target::TargetedPlayer,
+          e.target == Target::TargetedPlayer,
           "AddToDiscardTop:fire:2 targets the player of the row");
     e = parse_effect("Summon:acid_slime_r", foe);
     CHECK(e.kind == EffectKind::Summon && e.text == "acid_slime_r", "Summon takes an enemy id");
@@ -1343,27 +1346,27 @@ void test_row_reader() {
 
 namespace card_csv {
 
-const char* HEADER =
-    "id,name,type,rarity,cost,play_condition,effects,after_play,keywords,"
-    "upgraded_cost,upgraded_effects,upgraded_after_play,notes,owner,locks\n";
+    const char* HEADER =
+            "id,name,type,rarity,cost,play_condition,effects,after_play,keywords,"
+            "upgraded_cost,upgraded_effects,upgraded_after_play,notes,owner,locks\n";
 
 // One row; the arguments are the columns that matter for the checks (the others stay empty).
-std::string row(const std::string& id, const std::string& type, const std::string& cost,
-                const std::string& effects, const std::string& after_play = "",
-                const std::string& keywords = "", const std::string& upgraded_cost = "",
-                const std::string& upgraded_effects = "", const std::string& upgraded_after_play = "",
-                const std::string& locks = "") {
-    return id + "," + id + "," + type + ",common," + cost + ",," + effects + "," + after_play + "," + keywords + "," +
-           upgraded_cost + "," + upgraded_effects + "," + upgraded_after_play + ",,warrior," + locks + "\n";
-}
+    std::string row(const std::string& id, const std::string& type, const std::string& cost,
+                    const std::string& effects, const std::string& after_play = "",
+                    const std::string& keywords = "", const std::string& upgraded_cost = "",
+                    const std::string& upgraded_effects = "", const std::string& upgraded_after_play = "",
+                    const std::string& locks = "") {
+        return id + "," + id + "," + type + ",common," + cost + ",," + effects + "," + after_play + "," + keywords + "," +
+               upgraded_cost + "," + upgraded_effects + "," + upgraded_after_play + ",,warrior," + locks + "\n";
+    }
 
-std::vector<CardData> load(const std::string& rows) {
-    return load_cards(table_of(std::string(HEADER) + rows));
-}
+    std::vector<CardData> load(const std::string& rows) {
+        return load_cards(table_of(std::string(HEADER) + rows));
+    }
 
-std::string error(const std::string& rows) {
-    return error_of([&] { load(rows); });
-}
+    std::string error(const std::string& rows) {
+        return error_of([&] { load(rows); });
+    }
 
 }  // namespace card_csv
 
@@ -1387,7 +1390,7 @@ void test_card_loader() {
           "empty upgraded_after_play = same as base");
     cards = load(row("c", "Skill", "1", "GainBlock:1", "exhaust", "", "0", "", "discard"));
     CHECK(cards[0].upgraded.cost.amount == 0 && cards[0].upgraded.after_play == AfterPlay::Discard &&
-              cards[0].base.after_play == AfterPlay::Exhaust,
+          cards[0].base.after_play == AfterPlay::Exhaust,
           "upgrade can lower the cost and remove Exhaust");
 
     // --- alternatives, X cost, keywords, status ---
@@ -1397,7 +1400,7 @@ void test_card_loader() {
     CHECK(cards[0].base.cost.kind == CardCost::Kind::X, "cost X");
     cards = load(row("daze", "Status", "", "", "", "Unplayable|Ethereal|Vanish"));
     CHECK(cards[0].keywords.unplayable && cards[0].keywords.ethereal && cards[0].keywords.vanish &&
-              cards[0].base.cost.kind == CardCost::Kind::None && cards[0].base.alternatives.empty(),
+          cards[0].base.cost.kind == CardCost::Kind::None && cards[0].base.alternatives.empty(),
           "Unplayable status without cost or effects");
     cards = load(row("a", "Attack", "1", "Hits:1", "", "Ethereal", "", "", "", "2"));
     CHECK(cards[0].keywords.ethereal && !cards[0].keywords.vanish && cards[0].lock == 2, "keywords and lock");
@@ -1407,7 +1410,7 @@ void test_card_loader() {
     // --- the Status cards of the game ---
     cards = load(row("fire", "Status", "", "EndOfTurn>Damage:1:Self", "", "Unplayable|Vanish") + row("status", "Status", "1", "", "exhaust", "Vanish"));
     CHECK(cards[0].keywords.unplayable && cards[0].keywords.vanish && cards[0].base.alternatives[0][0].prefix == Prefix::EndOfTurn &&
-              cards[0].base.alternatives[0][0].target == Target::Self,
+          cards[0].base.alternatives[0][0].target == Target::Self,
           "Fire: Unplayable, Vanish, end of turn Damage 1 on its owner");
     CHECK(cards[1].base.cost.amount == 1 && cards[1].base.after_play == AfterPlay::Exhaust && cards[1].keywords.vanish && cards[1].base.alternatives.empty(),
           "Status: cost 1, no effect, exhausts, Vanish");
@@ -1468,30 +1471,30 @@ void test_card_loader() {
 
 namespace enemy_csv {
 
-const char* HEADER = "id,name,type,act,base,ascension,mode,hp,behavior,intents,passive_name,passives,recruits,rewards,dice,notes\n";
+    const char* HEADER = "id,name,type,act,base,ascension,mode,hp,behavior,intents,passive_name,passives,recruits,rewards,dice,notes\n";
 
 // A base enemy row; the columns after `intents` are optional.
-std::string row(const std::string& id, const std::string& behavior, const std::string& intents,
-                const std::string& type = "enemy", const std::string& act = "1", const std::string& hp = "10",
-                const std::string& passive_name = "", const std::string& passives = "",
-                const std::string& recruits = "", const std::string& dice = "", const std::string& mode = "") {
-    return id + "," + id + "," + type + "," + act + ",,0," + mode + "," + hp + "," + behavior + "," + intents + "," + passive_name +
-           "," + passives + "," + recruits + ",Coin:1|CardChoice:1," + dice + ",\n";
-}
+    std::string row(const std::string& id, const std::string& behavior, const std::string& intents,
+                    const std::string& type = "enemy", const std::string& act = "1", const std::string& hp = "10",
+                    const std::string& passive_name = "", const std::string& passives = "",
+                    const std::string& recruits = "", const std::string& dice = "", const std::string& mode = "") {
+        return id + "," + id + "," + type + "," + act + ",,0," + mode + "," + hp + "," + behavior + "," + intents + "," + passive_name +
+               "," + passives + "," + recruits + ",Coin:1|CardChoice:1," + dice + ",\n";
+    }
 
 // A second (mode) row of an enemy.
-std::string mode_row(const std::string& id, const std::string& mode, const std::string& intents,
-                     const std::string& passive_name = "", const std::string& passives = "") {
-    return id + ",,,,,," + mode + ",,," + intents + "," + passive_name + "," + passives + ",,,,\n";
-}
+    std::string mode_row(const std::string& id, const std::string& mode, const std::string& intents,
+                         const std::string& passive_name = "", const std::string& passives = "") {
+        return id + ",,,,,," + mode + ",,," + intents + "," + passive_name + "," + passives + ",,,,\n";
+    }
 
-std::vector<EnemyData> load(const std::string& rows) {
-    return load_enemies(table_of(std::string(HEADER) + rows));
-}
+    std::vector<EnemyData> load(const std::string& rows) {
+        return load_enemies(table_of(std::string(HEADER) + rows));
+    }
 
-std::string error(const std::string& rows) {
-    return error_of([&] { load(rows); });
-}
+    std::string error(const std::string& rows) {
+        return error_of([&] { load(rows); });
+    }
 
 }  // namespace enemy_csv
 
@@ -1503,7 +1506,7 @@ void test_enemy_loader() {
     CHECK(list.size() == 1 && list[0].id == "cultist" && list[0].type == EnemyType::Enemy && list[0].act == 0, "id, type, act start");
     CHECK(list[0].hp == std::vector<int>({9}) && list[0].behavior == Behavior::Single, "hp and behavior");
     CHECK(list[0].modes.size() == 1 && list[0].modes[0].layouts.size() == 1 &&
-              list[0].modes[0].layouts[0].size() == 1 && list[0].modes[0].layouts[0][0].effects.size() == 2,
+          list[0].modes[0].layouts[0].size() == 1 && list[0].modes[0].layouts[0][0].effects.size() == 2,
           "one intent with two effects");
     CHECK(list[0].rewards.size() == 2 && list[0].rewards[0].kind == RewardKind::Coin && list[0].rewards[1].kind == RewardKind::CardChoice,
           "rewards");
@@ -1675,109 +1678,192 @@ bool error_of_out_of_range(const std::function<void()>& action) {
 
 // ---- fixture data: the starting cards and a few enemies, written like the real files ----
 const char* FIXTURE_CARDS =
-    "id,name,type,rarity,cost,play_condition,effects,after_play,keywords,upgraded_cost,upgraded_effects,upgraded_after_play,notes,owner,locks\n"
-    "strike,Strike,Attack,starter,1,,Hits:1,,,1,Hits:2,,,warrior,\n"
-    "defend,Defend,Skill,starter,1,,GainBlock:1,,,1,GainBlock:2:AnyPlayer,,,warrior,\n"
-    "bash,Bash,Attack,starter,2,,Hits:2|ApplyVulnerable:1,,,2,Hits:4|ApplyVulnerable:1,,,warrior,\n"
-    "impervious,Impervious,Skill,rare,2,,GainBlock:6,exhaust,,,,,,warrior,\n"
-    "daze,Daze,Status,status,,,,,Unplayable|Ethereal|Vanish,,,,,status,\n"
-    "status,Status,Status,status,1,,,exhaust,Vanish,,,,,status,\n"
-    "fire,Fire,Status,status,,,EndOfTurn>Damage:1:Self,,Unplayable|Vanish,,,,,status,\n"
-    "anger,Anger,Attack,common,0,,Hits:1,draw_top,,,Hits:2,,,warrior,\n"
-    "carnage,Carnage,Attack,uncommon,2,,Hits:4,,Ethereal,,Hits:6,,,warrior,\n"
-    "exhume,Exhume,Skill,rare,1,,PickFromExhaust,exhaust,,0,,,,warrior,\n"
-    "havoc,Havoc,Skill,common,1,,DrawPlayNoCost,exhaust,,0,,,,warrior,2\n"
-    "headbutt,Headbutt,Attack,uncommon,1,,Hits:2|PickFromDiscardToTop,,,,Hits:3|PickFromDiscardToTop,,,warrior,\n"
-    "warcry,Warcry,Skill,common,0,,Draw:2|FromHandToTop:1,exhaust,,,Draw:3|FromHandToTop:1,,,warrior,\n"
-    "whirlwind,Whirlwind,Attack,uncommon,X,,XxHits:1:AnyRow,,,,X+1xHits:1:AnyRow,,,warrior,\n"
-    "clash,Clash,Attack,uncommon,0,all_attack_hand,Hits:3,,,,Hits:4,,,warrior,\n"
-    "blood_for_blood,Blood for Blood,Attack,uncommon,3,,IfLostHP>Cost:1|Hits:4,,,,IfLostHP>Cost:0|Hits:4,,,warrior,\n"
-    "feed,Feed,Attack,rare,1,,Hits:3|IfKill>GainStrength:1,exhaust,,,Hits:3|IfKill>GainStrength:2,,,warrior,\n"
-    "heavy_blade,Heavy Blade,Attack,common,2,,Hits:3+3xStrength,,,,Hits:3+5xStrength,,,warrior,\n"
-    "perfect_strike,Perfect Strike,Attack,uncommon,2,,Hits:3+1xStrikeInHand,,,,Hits:3+2xStrikeInHand,,,warrior,\n"
-    "rage,Rage,Skill,uncommon,1,,GainBlock:1xAttackInHand,,,0,,,,warrior,\n"
-    "rampage,Rampage,Attack,uncommon,1,,Hits:ExhaustPile,,,,Exhaust:1|Hits:ExhaustPile,,,warrior,2\n"
-    "second_wind,Second Wind,Skill,uncommon,1,,ExhaustHand:NonAttack|GainBlock:1xExhausted,,,,ExhaustHand:NonAttack|GainBlock:2xExhausted,,,warrior,3\n"
-    "fiend_fire,Fiend Fire,Attack,rare,2,,ExhaustHand|ExhaustedxHits:1,exhaust,,,ExhaustHand|ExhaustedxHits:2,,,warrior,\n"
-    "iron_wave,Iron Wave,Attack,common,1,,Hits:1|GainBlock:1,,,,Hits:2|GainBlock:1#Hits:1|GainBlock:2,,,warrior,\n"
-    "sever_soul,Sever Soul,Attack,uncommon,2,,Hits:3|Exhaust:1,,,,Hits:4|Exhaust:1#Hits:4|Exhaust:2,,,warrior,\n"
-    "berserk,Berserk,Power,rare,1,,OnExhaust>Damage:1:AnyRow,,,1,OnExhaust>Damage:2:AnyRow,,,warrior,\n"
-    "barricade,Barricade,Power,rare,2,,RetainBlock|MaxBlock:20,,,1,,,,warrior,3\n"
-    "combust,Combust,Power,uncommon,1,,EndOfTurn>Damage:1:AnyRow,,,,EndOfTurn>Damage:2:AnyRow,,,warrior,\n"
-    "corruption,Corruption,Power,rare,3,,Modify:Skill:cost:0|Modify:Skill:after_play:exhaust,,,2,,,,warrior,2\n"
-    "dark_embrace,Dark Embrace,Power,uncommon,2,,OnExhaust>Draw:1,,,1,,,,warrior,3\n"
-    "demon_form,Demon Form,Power,rare,3,,StartOfTurn>GainStrength:1,,,2,,,,warrior,\n"
-    "double_tap,Double Tap,Skill,rare,1,,AttackReplay,,,0,,,,warrior,\n"
-    "evolve,Evolve,Power,uncommon,1,,OnStatusDraw>Draw:1,,,0,,,,warrior,1\n"
-    "feel_no_pain,Feel No Pain,Power,uncommon,1,,OnExhaust>GainBlock:1,,,0,,,,warrior,\n"
-    "fire_breathing,Fire Breathing,Power,uncommon,1,,OnStatusDraw>Damage:2:AnyRow|OnCurseDraw>Damage:2:AnyRow,,,,OnStatusDraw>Damage:3:AnyRow|OnCurseDraw>Damage:3:AnyRow,,,warrior,\n"
-    "flame_barrier,Flame Barrier,Skill,uncommon,2,,GainBlock:3|Damage:ForEachHit:Attackers,,,,GainBlock:4|Damage:ForEachHit:Attackers,,,warrior,\n"
-    "flex,Flex,Skill,common,0,,GainStrength:1|EndOfTurn>LoseStrength:1,exhaust,,,,discard,,warrior,\n"
-    "inflame,Inflame,Power,uncommon,2,,GainStrength:1,,,1,,,,warrior,\n"
-    "juggernaut,Juggernaut,Power,rare,2,,OnBlockGain>Damage:1,,,,OnBlockGain>Damage:2,,,warrior,\n"
-    "metallicize,Metallicize,Power,uncommon,1,,EndOfTurn>GainBlock:1,,,0,,,,warrior,\n"
-    "sentinel,Sentinel,Skill,uncommon,1,,GainBlock:2:AnyPlayer|OnExhaust>GainEnergy:2,,,,GainBlock:3:AnyPlayer|OnExhaust>GainEnergy:3,,,warrior,\n";
+        "id,name,type,rarity,cost,play_condition,effects,after_play,keywords,upgraded_cost,upgraded_effects,upgraded_after_play,notes,owner,locks\n"
+        "strike,Strike,Attack,starter,1,,Hits:1,,,1,Hits:2,,,warrior,\n"
+        "defend,Defend,Skill,starter,1,,GainBlock:1,,,1,GainBlock:2:AnyPlayer,,,warrior,\n"
+        "bash,Bash,Attack,starter,2,,Hits:2|ApplyVulnerable:1,,,2,Hits:4|ApplyVulnerable:1,,,warrior,\n"
+        "impervious,Impervious,Skill,rare,2,,GainBlock:6,exhaust,,,,,,warrior,\n"
+        "daze,Daze,Status,status,,,,,Unplayable|Ethereal|Vanish,,,,,status,\n"
+        "status,Status,Status,status,1,,,exhaust,Vanish,,,,,status,\n"
+        "fire,Fire,Status,status,,,EndOfTurn>Damage:1:Self,,Unplayable|Vanish,,,,,status,\n"
+        "anger,Anger,Attack,common,0,,Hits:1,draw_top,,,Hits:2,,,warrior,\n"
+        "carnage,Carnage,Attack,uncommon,2,,Hits:4,,Ethereal,,Hits:6,,,warrior,\n"
+        "exhume,Exhume,Skill,rare,1,,PickFromExhaust,exhaust,,0,,,,warrior,\n"
+        "havoc,Havoc,Skill,common,1,,DrawPlayNoCost,exhaust,,0,,,,warrior,2\n"
+        "headbutt,Headbutt,Attack,uncommon,1,,Hits:2|PickFromDiscardToTop,,,,Hits:3|PickFromDiscardToTop,,,warrior,\n"
+        "warcry,Warcry,Skill,common,0,,Draw:2|FromHandToTop:1,exhaust,,,Draw:3|FromHandToTop:1,,,warrior,\n"
+        "whirlwind,Whirlwind,Attack,uncommon,X,,XxHits:1:AnyRow,,,,X+1xHits:1:AnyRow,,,warrior,\n"
+        "clash,Clash,Attack,uncommon,0,all_attack_hand,Hits:3,,,,Hits:4,,,warrior,\n"
+        "blood_for_blood,Blood for Blood,Attack,uncommon,3,,IfLostHP>Cost:1|Hits:4,,,,IfLostHP>Cost:0|Hits:4,,,warrior,\n"
+        "feed,Feed,Attack,rare,1,,Hits:3|IfKill>GainStrength:1,exhaust,,,Hits:3|IfKill>GainStrength:2,,,warrior,\n"
+        "heavy_blade,Heavy Blade,Attack,common,2,,Hits:3+3xStrength,,,,Hits:3+5xStrength,,,warrior,\n"
+        "perfect_strike,Perfect Strike,Attack,uncommon,2,,Hits:3+1xStrikeInHand,,,,Hits:3+2xStrikeInHand,,,warrior,\n"
+        "rage,Rage,Skill,uncommon,1,,GainBlock:1xAttackInHand,,,0,,,,warrior,\n"
+        "rampage,Rampage,Attack,uncommon,1,,Hits:ExhaustPile,,,,Exhaust:1|Hits:ExhaustPile,,,warrior,2\n"
+        "second_wind,Second Wind,Skill,uncommon,1,,ExhaustHand:NonAttack|GainBlock:1xExhausted,,,,ExhaustHand:NonAttack|GainBlock:2xExhausted,,,warrior,3\n"
+        "fiend_fire,Fiend Fire,Attack,rare,2,,ExhaustHand|ExhaustedxHits:1,exhaust,,,ExhaustHand|ExhaustedxHits:2,,,warrior,\n"
+        "iron_wave,Iron Wave,Attack,common,1,,Hits:1|GainBlock:1,,,,Hits:2|GainBlock:1#Hits:1|GainBlock:2,,,warrior,\n"
+        "sever_soul,Sever Soul,Attack,uncommon,2,,Hits:3|Exhaust:1,,,,Hits:4|Exhaust:1#Hits:4|Exhaust:2,,,warrior,\n"
+        "berserk,Berserk,Power,rare,1,,OnExhaust>Damage:1:AnyRow,,,1,OnExhaust>Damage:2:AnyRow,,,warrior,\n"
+        "barricade,Barricade,Power,rare,2,,RetainBlock|MaxBlock:20,,,1,,,,warrior,3\n"
+        "combust,Combust,Power,uncommon,1,,EndOfTurn>Damage:1:AnyRow,,,,EndOfTurn>Damage:2:AnyRow,,,warrior,\n"
+        "corruption,Corruption,Power,rare,3,,Modify:Skill:cost:0|Modify:Skill:after_play:exhaust,,,2,,,,warrior,2\n"
+        "dark_embrace,Dark Embrace,Power,uncommon,2,,OnExhaust>Draw:1,,,1,,,,warrior,3\n"
+        "demon_form,Demon Form,Power,rare,3,,StartOfTurn>GainStrength:1,,,2,,,,warrior,\n"
+        "double_tap,Double Tap,Skill,rare,1,,AttackReplay,,,0,,,,warrior,\n"
+        "evolve,Evolve,Power,uncommon,1,,OnStatusDraw>Draw:1,,,0,,,,warrior,1\n"
+        "feel_no_pain,Feel No Pain,Power,uncommon,1,,OnExhaust>GainBlock:1,,,0,,,,warrior,\n"
+        "fire_breathing,Fire Breathing,Power,uncommon,1,,OnStatusDraw>Damage:2:AnyRow|OnCurseDraw>Damage:2:AnyRow,,,,OnStatusDraw>Damage:3:AnyRow|OnCurseDraw>Damage:3:AnyRow,,,warrior,\n"
+        "flame_barrier,Flame Barrier,Skill,uncommon,2,,GainBlock:3|Damage:ForEachHit:Attackers,,,,GainBlock:4|Damage:ForEachHit:Attackers,,,warrior,\n"
+        "flex,Flex,Skill,common,0,,GainStrength:1|EndOfTurn>LoseStrength:1,exhaust,,,,discard,,warrior,\n"
+        "inflame,Inflame,Power,uncommon,2,,GainStrength:1,,,1,,,,warrior,\n"
+        "juggernaut,Juggernaut,Power,rare,2,,OnBlockGain>Damage:1,,,,OnBlockGain>Damage:2,,,warrior,\n"
+        "metallicize,Metallicize,Power,uncommon,1,,EndOfTurn>GainBlock:1,,,0,,,,warrior,\n"
+        "sentinel,Sentinel,Skill,uncommon,1,,GainBlock:2:AnyPlayer|OnExhaust>GainEnergy:2,,,,GainBlock:3:AnyPlayer|OnExhaust>GainEnergy:3,,,warrior,\n";
 
 const char* FIXTURE_ENEMIES =
-    "id,name,type,act,base,ascension,mode,hp,behavior,intents,passive_name,passives,recruits,rewards,dice,notes\n"
-    "slime,Slime,enemy,start,,0,,12,single,Hits:2,,,,Coin:1|CardChoice:1,,\n"
-    "cultist,Cultist,enemy,start,,0,,9,single,Hits:1/GainStrength:1,,,,Coin:1,,\n"
-    "gazer,Gazer,enemy,1,,0,,5,single,Area/Hits:1,,,,Coin:1,,\n"
-    "wizard,Wizard,enemy,1,,0,,6,cycle,Text:Charging up...|Area/Hits:3>2,,,,Coin:1,,\n"
-    "guard,Guard,boss,1,,0,AttackMode,40|80|120|160,cycle,Hits:2|Hits:6>DefensiveMode,,,,Coin:3,3|4,\n"
-    "guard,,,,,,DefensiveMode,,,Hits:1|Hits:3>AttackMode,,,,,,\n"
-    "jaw,Jaw,enemy,start,,0,,8,roll,Hits:1|Hits:2|Hits:3,,,,Coin:1,,\n"
-    "duo,Duo,enemy,start,,0,,4,roll,Hits:4|Hits:5,,,,Coin:1,,\n"
-    "shuf,Shuffler,enemy,start,,0,,4,roll_shuffle,Hits:1|Hits:2|Hits:3,,,,Coin:1,,\n"
-    "pick,Picker,enemy,start,,0,,4,roll_pick,Hits:1|Hits:2|Hits:3#Hits:3|Hits:2|Hits:1,,,,Coin:1,,\n"
-    "slow,Slow,enemy,1,,0,,4,cycle,Hits:1|Hits:2|Hits:3>2,,,,Coin:1,,\n"
-    "last,Last,enemy,start,,0,,4,single,Hits:1/GainStrength:1/ActLast,,,,Coin:1,,\n"
-    "looter,Looter,enemy,1,,0,,9,cycle,Hits:2|Hits:3/GainBlock:1|LoseCoin:2/Leave,Leave,OnLeave>EndCombat,,Potion:1|CardChoice:1,,\n"
-    "large_slime,Large Slime,enemy,1,,0,,8,cycle,Area/Hits:1|Hits:4/AddToDrawTop:daze:1|Summon:acid_slime_r>1,,,,Coin:1|Potion:1|CardChoice:1,,\n"
-    "acid_slime_r,Acid Slime,recruiter,,,0,,5,roll_shuffle,Hits:2|ApplyWeak:1|ApplyWeak:2/AddToDrawTop:daze:1,,,,,,recruited - no rewards\n"
-    "sentries,Sentries,elite,1,,0,,7,roll,Hits:2|AddToDrawTop:daze:1,,,Area/sentries_a_r|sentries_b_r,,,sentries\n"
-    "sentries_a_r,Sentry A,recruiter,,,0,,7,roll,AddToDrawTop:daze:1|Hits:3,,,,,,recruited - no rewards\n"
-    "sentries_b_r,Sentry B,recruiter,,,0,,8,roll,Hits:3|AddToDrawTop:daze:1,,,,,,recruited - no rewards\n"
-    "spike_slime_r,Spike Slime,recruiter,,,0,,5,roll_shuffle,Hits:1/ApplyVulnerable:1/ActLast|Hits:1/AddToDrawTop:daze:1|Hits:2,,,,,,recruited - no rewards\n"
-    "fungi_beast,Fungi Beast,enemy,1,,0,,6,roll,Hits:2|Area/Hits:1/GainStrength:1|GainStrength:2,Spore Cloud,OnDeath>ApplyVulnerable:1,fungi_beast_r,Coin:1|Potion:1|CardChoice:1,,\n"
-    "fungi_beast_r,Fungi Beast,recruiter,,,0,,6,roll,GainStrength:2|Hits:2|Area/Hits:1/GainStrength:1,Spore Cloud,OnDeath>ApplyVulnerable:1,,,,recruited - no rewards\n"
-    "mad_gremlin,Mad Gremlin,enemy,1,,0,,4,single,Hits:1,Angry,OnAttackHpLoss>GainStrength:1,,Coin:2|CardChoice:1,,If 1 player → 2xgremlin_r\n"
-    "red_louse,Red Louse,enemy,1,,0,,4,roll,GainStrength:1|Hits:2|Hits:2,CurlUp,OnFirstAttackHpLoss>GainBlock:2,,Coin:1|CardChoice:1,,\n"
-    "gremlin_nob,Gremlin Nob,elite,1,,0,,14|28|42|56,cycle,GainAbility:Enraged|Area/Hits:3>2,Enraged,OnSkillPlay>Damage:1,,Coin:2|Relic:1|CardChoice:1,,\n"
-    "slime_boss,Slime Boss,boss,1,,0,,22|44|66|88,cycle,Area/AddToDiscardTop:status:3|Area/Hits:3/AddToDiscardTop:status:2|Area/Hits:6>1,Split,OnDeath>Recruit,Area/large_slime_r|acid_slime_r|spike_slime_r,Coin:3|BossRelic:1|RareCardChoice:1,5|6,\n"
-    "large_slime_r,Large Slime,recruiter,,,0,,12,roll_shuffle,Hits:1/ApplyWeak:2|Hits:4|Hits:3/AddToDiscardTop:status:2,,,,,,recruited - no rewards\n"
-    "guardian,The Guardian,boss,1,,0,AttackMode,40|80|120|160,cycle,Area/Hits:2/GainBlock:5xPlayer|Area/Hits:6>DefensiveMode,Mode Shift,NoBlockAtStartTurn>EndTurn/SetMode:DefensiveMode,,Coin:3|BossRelic:1|RareCardChoice:1,1|2,\n"
-    "guardian,,,,,,DefensiveMode,,,Area/Hits:2|Area/Hits:4/GainStrength:1>AttackMode,Sharp Hide,OnAttackPlay>Damage:1,,,,\n";
+        "id,name,type,act,base,ascension,mode,hp,behavior,intents,passive_name,passives,recruits,rewards,dice,notes\n"
+        "slime,Slime,enemy,start,,0,,12,single,Hits:2,,,,Coin:1|CardChoice:1,,\n"
+        "cultist,Cultist,enemy,start,,0,,9,single,Hits:1/GainStrength:1,,,,Coin:1,,\n"
+        "gazer,Gazer,enemy,1,,0,,5,single,Area/Hits:1,,,,Coin:1,,\n"
+        "wizard,Wizard,enemy,1,,0,,6,cycle,Text:Charging up...|Area/Hits:3>2,,,,Coin:1,,\n"
+        "guard,Guard,boss,1,,0,AttackMode,40|80|120|160,cycle,Hits:2|Hits:6>DefensiveMode,,,,Coin:3,3|4,\n"
+        "guard,,,,,,DefensiveMode,,,Hits:1|Hits:3>AttackMode,,,,,,\n"
+        "jaw,Jaw,enemy,start,,0,,8,roll,Hits:1|Hits:2|Hits:3,,,,Coin:1,,\n"
+        "duo,Duo,enemy,start,,0,,4,roll,Hits:4|Hits:5,,,,Coin:1,,\n"
+        "shuf,Shuffler,enemy,start,,0,,4,roll_shuffle,Hits:1|Hits:2|Hits:3,,,,Coin:1,,\n"
+        "pick,Picker,enemy,start,,0,,4,roll_pick,Hits:1|Hits:2|Hits:3#Hits:3|Hits:2|Hits:1,,,,Coin:1,,\n"
+        "slow,Slow,enemy,1,,0,,4,cycle,Hits:1|Hits:2|Hits:3>2,,,,Coin:1,,\n"
+        "last,Last,enemy,start,,0,,4,single,Hits:1/GainStrength:1/ActLast,,,,Coin:1,,\n"
+        "looter,Looter,enemy,1,,0,,9,cycle,Hits:2|Hits:3/GainBlock:1|LoseCoin:2/Leave,Leave,OnLeave>EndCombat,,Potion:1|CardChoice:1,,\n"
+        "large_slime,Large Slime,enemy,1,,0,,8,cycle,Area/Hits:1|Hits:4/AddToDrawTop:daze:1|Summon:acid_slime_r>1,,,,Coin:1|Potion:1|CardChoice:1,,\n"
+        "acid_slime_r,Acid Slime,recruiter,,,0,,5,roll_shuffle,Hits:2|ApplyWeak:1|ApplyWeak:2/AddToDrawTop:daze:1,,,,,,recruited - no rewards\n"
+        "sentries,Sentries,elite,1,,0,,7,roll,Hits:2|AddToDrawTop:daze:1,,,Area/sentries_a_r|sentries_b_r,,,sentries\n"
+        "sentries_a_r,Sentry A,recruiter,,,0,,7,roll,AddToDrawTop:daze:1|Hits:3,,,,,,recruited - no rewards\n"
+        "sentries_b_r,Sentry B,recruiter,,,0,,8,roll,Hits:3|AddToDrawTop:daze:1,,,,,,recruited - no rewards\n"
+        "spike_slime_r,Spike Slime,recruiter,,,0,,5,roll_shuffle,Hits:1/ApplyVulnerable:1/ActLast|Hits:1/AddToDrawTop:daze:1|Hits:2,,,,,,recruited - no rewards\n"
+        "fungi_beast,Fungi Beast,enemy,1,,0,,6,roll,Hits:2|Area/Hits:1/GainStrength:1|GainStrength:2,Spore Cloud,OnDeath>ApplyVulnerable:1,fungi_beast_r,Coin:1|Potion:1|CardChoice:1,,\n"
+        "fungi_beast_r,Fungi Beast,recruiter,,,0,,6,roll,GainStrength:2|Hits:2|Area/Hits:1/GainStrength:1,Spore Cloud,OnDeath>ApplyVulnerable:1,,,,recruited - no rewards\n"
+        "mad_gremlin,Mad Gremlin,enemy,1,,0,,4,single,Hits:1,Angry,OnAttackHpLoss>GainStrength:1,,Coin:2|CardChoice:1,,If 1 player → 2xgremlin_r\n"
+        "red_louse,Red Louse,enemy,1,,0,,4,roll,GainStrength:1|Hits:2|Hits:2,CurlUp,OnFirstAttackHpLoss>GainBlock:2,,Coin:1|CardChoice:1,,\n"
+        "gremlin_nob,Gremlin Nob,elite,1,,0,,14|28|42|56,cycle,GainAbility:Enraged|Area/Hits:3>2,Enraged,OnSkillPlay>Damage:1,,Coin:2|Relic:1|CardChoice:1,,\n"
+        "slime_boss,Slime Boss,boss,1,,0,,22|44|66|88,cycle,Area/AddToDiscardTop:status:3|Area/Hits:3/AddToDiscardTop:status:2|Area/Hits:6>1,Split,OnDeath>Recruit,Area/large_slime_r|acid_slime_r|spike_slime_r,Coin:3|BossRelic:1|RareCardChoice:1,5|6,\n"
+        "large_slime_r,Large Slime,recruiter,,,0,,12,roll_shuffle,Hits:1/ApplyWeak:2|Hits:4|Hits:3/AddToDiscardTop:status:2,,,,,,recruited - no rewards\n"
+        "guardian,The Guardian,boss,1,,0,AttackMode,40|80|120|160,cycle,Area/Hits:2/GainBlock:5xPlayer|Area/Hits:6>DefensiveMode,Mode Shift,NoBlockAtStartTurn>EndTurn/SetMode:DefensiveMode,,Coin:3|BossRelic:1|RareCardChoice:1,1|2,\n"
+        "guardian,,,,,,DefensiveMode,,,Area/Hits:2|Area/Hits:4/GainStrength:1>AttackMode,Sharp Hide,OnAttackPlay>Damage:1,,,,\n";
 
 const char* FIXTURE_POTIONS =
-    "id,name,price,play_condition,effects\n"
-    "ancient_potion,Ancient Potion,2,,RemoveWeak:Self|RemoveVulnerable:Self\n"
-    "attack_potion,Attack Potion,2,,AttackReplay\n"
-    "block_potion,Block Potion,2,,GainBlock:2:AnyPlayer\n"
-    "blood_potion,Blood Potion,3,,GainHP:2\n"
-    "cunning_potion,Cunning Potion,3,,Hits:1|Hits:1|Hits:1\n"
-    "distilled_chaos,Distilled Chaos,3,,3xDrawPlayNoCost\n"
-    "energy_potion,Energy Potion,2,,GainEnergy:2\n"
-    "entropic_brew,Entropic Brew,3,,Potion:2\n"
-    "explosive_potion,Explosive Potion,2,,Damage:2:AnyRow\n"
-    "fairy_in_a_bottle,Fairy in a Bottle,3,,OnDeath>SetHP:2\n"
-    "fire_potion,Fire Potion,2,,Damage:4\n"
-    "flex_potion,Flex Potion,2,,GainStrength:1|EndOfTurn>LoseStrength:1\n"
-    "gamblers_brew,Gambler’s Brew,3,NoMove,ChangeDie\n"
-    "ghost_in_a_jar,Ghost in a Jar,4,,MaxHPLoss:1\n"
-    "liquid_memories,Liquid Memories,3,,PickDiscardtoHand:Cost0\n"
-    "purity_potion,Purity Potion,2,,Exhaust<3\n"
-    "skill_potion,Skill Potion,2,,SkillReplay\n"
-    "snecko_oil,Snecko Oil,3,,Draw:5|Daze:2\n"
-    "swift_potion,Swift Potion,2,,Draw:3\n"
-    "vulnerable_potion,Vulnerable Potion,2,,ApplyVulnerable:1\n"
-    "weak_potion,Weak Potion,2,,ApplyWeak:2\n";
+        "id,name,price,play_condition,effects\n"
+        "ancient_potion,Ancient Potion,2,,RemoveWeak:Self|RemoveVulnerable:Self\n"
+        "attack_potion,Attack Potion,2,,AttackReplay\n"
+        "block_potion,Block Potion,2,,GainBlock:2:AnyPlayer\n"
+        "blood_potion,Blood Potion,3,,GainHP:2\n"
+        "cunning_potion,Cunning Potion,3,,Hits:1|Hits:1|Hits:1\n"
+        "distilled_chaos,Distilled Chaos,3,,3xDrawPlayNoCost\n"
+        "energy_potion,Energy Potion,2,,GainEnergy:2\n"
+        "entropic_brew,Entropic Brew,3,,Potion:2\n"
+        "explosive_potion,Explosive Potion,2,,Damage:2:AnyRow\n"
+        "fairy_in_a_bottle,Fairy in a Bottle,3,,OnDeath>SetHP:2\n"
+        "fire_potion,Fire Potion,2,,Damage:4\n"
+        "flex_potion,Flex Potion,2,,GainStrength:1|EndOfTurn>LoseStrength:1\n"
+        "gamblers_brew,Gambler’s Brew,3,NoMove,ChangeDie\n"
+        "ghost_in_a_jar,Ghost in a Jar,4,,MaxHPLoss:1\n"
+        "liquid_memories,Liquid Memories,3,,PickDiscardtoHand:Cost0\n"
+        "purity_potion,Purity Potion,2,,Exhaust<3\n"
+        "skill_potion,Skill Potion,2,,SkillReplay\n"
+        "snecko_oil,Snecko Oil,3,,Draw:5|Daze:2\n"
+        "swift_potion,Swift Potion,2,,Draw:3\n"
+        "vulnerable_potion,Vulnerable Potion,2,,ApplyVulnerable:1\n"
+        "weak_potion,Weak Potion,2,,ApplyWeak:2\n";
+
+const char* FIXTURE_RELICS = R"CSV(
+id,name,type,price,effects,notes
+akabeko,Akabeko,common,6,OncePerCombat>GainStrength:1|AfterAttack>LoseStrength:1,
+anchor,Anchor,common,6,StartCombat>GainBlock:2,
+bag_of_preparation,Bag of Preparation,common,7,StartCombat>Draw:2,
+bird_faced_urn,Bird-Faced Urn,common,9,OnPowerPlay>GainBlock:1,
+blood_vial,Blood Vial,common,6,StartCombat>GainHP:1,
+blue_candle,Blue Candle,common,7,OncePerCombat>Exhaust<=2,
+calipers,Calipers,common,6,OncePerCombat>RetainBlock,
+captain_wheel,Captain’s Wheel,common,8,Dice1>GainBlock:3,
+centennial_puzzle,Centennial Puzzle,common,8,OncePerCombat>OnHPLoss>Draw:3,
+charon_ashes,Charon’s Ashes,common,7,Dice12>Exhaust:1|Damage:2,
+dead_branch,Dead Branch,common,9,OncePerCombat>Draw:ExhaustPile,
+dolly_mirror,Dolly’s Mirror,common,7,Dice1>TriggerDieRelic,
+du_vu_doll,Du-vu Doll,common,7,OnCurseDraw>GainStrength:1|EndOfTurn>LoseStrength:1,
+duality,Duality,common,8,Dice2>GainBlock:2|Dice4>Damage:2,
+gambling_chip,Gambling Chip,common,6,OncePerRoom>RerollDie,
+golden_eye,Golden Eye,common,7,OncePerCombat>Scry:3,
+golden_idol,Golden Idol,common,4,EndCombat>GainCoin:1,
+gremlin_horn,Gremlin Horn,common,8,Dice4>Draw:1|Dice5>GainEnergy:1,
+happy_flower,Happy Flower,common,6,Dice34>GainEnergy:1,
+horn_cleat,Horn Cleat,common,6,Dice12>GainBlock:1,
+ice_cream,Ice Cream,common,7,Always>RetainEnergy,
+incense_burner,Incense Burner,common,11,Dice6>MaxHPLoss:1,
+ink_bottle,Ink Bottle,common,6,Dice56>Draw:1,
+lantern,Lantern,common,6,StartCombat>GainEnergy:1,
+meat_on_the_bone,Meat on the Bone,common,8,EndCombat>HP<4>SetHP:4,
+mercury_hourglass,Mercury Hourglass,common,6,Dice12>Damage:1:AnyRow,
+molten_egg,Molten Egg,common,8,OnAttackAdded>Upgrade:1:Added|AddUse:3,
+mummified_hand,Mummified Hand,common,10,OncePerCombat>OnPowerPlay>GainEnergy:2,
+mutagen,Mutagen,common,6,StartCombat>GainStrength:1|EndOfTurn>LoseStrength:1,
+necronomicon,Necronomicon,common,9,Dice1>AttackReplay,
+nilry_codex,Nilrty’s Codex,common,7,Dice2>Draw:1|Dice4>TriggerDieRelic:2,
+ninja_scroll,Ninja Scroll,common,6,OncePerCombat>Hits:1|Hits:1,
+oddly_smooth_stone,Oddly Smooth Stone,common,7,Dice4>GainBlock:2:AnyPlayer,
+old_coin,Old Coin,common,,OnObtain>GainCoin:10|DiscardRelic,
+omamori,Omamori,common,5,Always>NoCurses,
+orichalcum,Orichalcum,common,5,EndOfTurn>NoBlock>GainBlock:1,
+peach_pipe,Peach Pipe,common,8,OnRest>RemoveCard:1,
+pen_nib,Pen Nib,common,8,Dice5>ApplyVulnerable:1,
+pocketwatch,Pocketwatch,common,9,Dice3>Draw:3,
+red_mask,Red Mask,common,7,Dice56>ApplyWeak:1,
+red_skull,Red Skull,common,9,OncePerCombat>OnPileShuffle>GainStrength:1,
+regal_pillow,Regal Pillow,common,6,OnRest>GainHP:3,
+runic_pyramid,Runic Pyramid,common,6,OncePerCombat>RetainAnyCard,
+self_forming_clay,Self-Forming Clay,common,8,OncePerCombat>OnHPLoss>GainBlock:3,
+ssserpent_head,Ssserpent Head,common,6,OnEnterEvent>GainCoin:2,
+stone_calendar,Stone Calendar,common,7,Dice4>Damage:4,
+strike_dummy,Strike Dummy,common,8,OnAttackPlay>Strike>AddAttackDamage:1,
+sundal,Sundial,common,8,Dice2>GainEnergy:2,
+the_abacus,The Abacus,common,6,OncePerRoom>AddValueToDie:1,
+the_boot,The Boot,common,5,Dice456>Damage:1,
+the_courier,The Courier,common,6,OncePerCombat>BuyRandomPotion||BuyRandomRelic,
+toolbox,Toolbox,common,7,OncePerRoom>SubValueToDie:1,
+toxic_egg,Toxic Egg,common,8,OnSkillAdded>Upgrade:1:Added|AddUse:3,
+tungsten_rod,Tungsten Rod,common,8,Dice5>GainBlock:1:AllPlayers||GainBlock:3,
+vajra,Vajra,common,7,Dice2>GainStrength:1|AfterAttack>LoseStrength:1,
+war_paint,War Paint,common,8,OnObtain>Upgrade:1:Defend|Upgrade:1:Skill|DiscardRelic,
+whetstone,Whetstone,common,7,OnObtain>Upgrade:1:Strike|Upgrade:1:Attack|DiscardRelic,
+wing_boots,Wing Boots,common,7,OnPathChoice>NoPathRestriction|AddUse:3,
+astrolabe,Astrolabe,boss,,OnObtain>Upgrade:3|DiscardRelic,
+black_blood,Black Blood,boss,,EndCombat>GainHP:2,
+calling_bell,Calling Bell,boss,,OnObtain>ObtainRelic:3|GainCurse:1|DiscardRelic,
+coffee_dripper,Coffee Dripper,boss,,StartOfTurn>GainEnergy:1|Always>NoRest,
+cursed_key,Cursed Key,boss,,StartOfTurn>GainEnergy:1|OnObtain>GainCurse:2,
+ectoplasm,Ectoplasm,boss,,StartOfTurn>GainEnergy:1|Always>NoGoldObtain,
+empty_cage,Empty Cage,boss,,OnObtain>RemoveCard:2|DiscardRelic,
+enchiridion,Enchiridion,boss,,OnObtain>RareCardReward:5|DiscardRelic,
+frozen_core,Frozen Core,boss,,EndOfTurn>GainBlock:1,
+fusion_hammer,Fusion Hammer,boss,,StartOfTurn>GainEnergy:1|Always>NoSmith,
+holy_water,Holy Water,boss,,TwicePerCombat>GainEnergy:1,
+mark_of_pain,Mark of Pain,boss,,StartOfTurn>GainEnergy:1|Always>CapHP:6,
+orrery,Orrery,boss,,OnObtain>4xCardReward|DiscardRelic,
+pandora_box,Pandora’s Box,boss,,OnObtain>Transform:3|DiscardRelic,
+ring_of_the_serpent,Ring of the Serpent,boss,,StartOfTurn>Draw:1,
+snecko_eye,Snecko Eye,boss,,Dice12>Draw:2|Dice34>GainEnergy:1|Dice56>Daze:1,
+sozu,Sozu,boss,,StartOfTurn>GainEnergy:1|Always>NoPotions,
+tiny_house,Tiny House,boss,,OnObtain>CardReward|Potion:1|GainCoin:3|Upgrade:1|DiscardRelic,
+white_beast_statue,White Beast Statue,boss,,EndCombat>Potion:1,
+wrist_blade,Wrist Blade,boss,,OnAttackPlay>Cost0>AddAttackDamage:1,
+)CSV";
 
 void install_test_data() {
     GameData data;
     data.cards = load_cards(table_of(FIXTURE_CARDS));
     data.enemies = load_enemies(table_of(FIXTURE_ENEMIES));
     data.potions = load_potions(table_of(FIXTURE_POTIONS));
+    data.relics = load_relics(table_of(FIXTURE_RELICS));
     install_game_data(std::move(data));
 }
 
@@ -1804,7 +1890,7 @@ void test_game_data() {
           "after_play and rarity are kept");
     const CardDef& daze = get_card_def(card_id("daze"));
     CHECK(daze.keywords.unplayable && daze.type == CardType::Status && daze.base.cost_kind == CardCost::Kind::None &&
-              daze.base.effects.empty(),
+          daze.base.effects.empty(),
           "A status card: Unplayable, no cost, no effects");
     CHECK(&get_variant(CardInstance{impervious, true}) == &get_card_def(impervious).upgraded, "get_variant still picks the side");
     CHECK(error_of_out_of_range([] { card_id("ghost"); }), "An unknown card id is an error");
@@ -1813,7 +1899,7 @@ void test_game_data() {
     const Enemy slime = make_enemy(enemy_data("slime"));
     CHECK(slime.name == "Slime" && slime.combatant.hp == 12 && slime.combatant.max_hp == 12, "Enemy name and HP from the data");
     CHECK(slime.action.size() == 1 && slime.action[0].kind == EffectKind::Hits && slime.action[0].amount == 2 &&
-              slime.action[0].target == Target::TargetedPlayer,
+          slime.action[0].target == Target::TargetedPlayer,
           "Enemy action is its first intent");
     const Enemy gazer = make_enemy(enemy_data("gazer"));
     CHECK(gazer.action.size() == 1 && gazer.action[0].target == Target::AllPlayers, "An Area intent hits every player");
@@ -1870,21 +1956,21 @@ void test_game_data() {
 
 namespace {
 
-int first_amount(const Enemy& enemy) { return enemy.action.empty() ? -1 : enemy.action.front().amount.value(); }
+    int first_amount(const Enemy& enemy) { return enemy.action.empty() ? -1 : enemy.action.front().amount.value(); }
 
 // A player that cannot die during a test.
-std::vector<Player> sturdy_players() {
-    std::vector<Player> players = {make_warrior()};
-    players[0].combatant.hp = players[0].combatant.max_hp = 1000;
-    return players;
-}
+    std::vector<Player> sturdy_players() {
+        std::vector<Player> players = {make_warrior()};
+        players[0].combatant.hp = players[0].combatant.max_hp = 1000;
+        return players;
+    }
 
 }  // namespace
 
 void test_behaviors() {
     // --- HP by number of players ---
     CHECK(make_enemy(enemy_data("guard"), 1).combatant.hp == 40 && make_enemy(enemy_data("guard"), 2).combatant.hp == 80 &&
-              make_enemy(enemy_data("guard"), 4).combatant.hp == 160,
+          make_enemy(enemy_data("guard"), 4).combatant.hp == 160,
           "HP follows the number of players when the file gives four values");
     CHECK(make_enemy(enemy_data("cultist"), 3).combatant.hp == 9, "A single HP value is the same for every player count");
 
@@ -1900,10 +1986,10 @@ void test_behaviors() {
 
     // --- the die -> intent table ---
     CHECK(intent_index_for_die(3, 1) == 0 && intent_index_for_die(3, 2) == 0 && intent_index_for_die(3, 3) == 1 &&
-              intent_index_for_die(3, 4) == 1 && intent_index_for_die(3, 5) == 2 && intent_index_for_die(3, 6) == 2,
+          intent_index_for_die(3, 4) == 1 && intent_index_for_die(3, 5) == 2 && intent_index_for_die(3, 6) == 2,
           "Three intents: 1-2 / 3-4 / 5-6");
     CHECK(intent_index_for_die(2, 1) == 0 && intent_index_for_die(2, 3) == 0 && intent_index_for_die(2, 4) == 1 &&
-              intent_index_for_die(2, 6) == 1,
+          intent_index_for_die(2, 6) == 1,
           "Two intents: 1-3 / 4-6");
 
     // --- roll: the intent follows the die; one die for every rolling enemy ---
@@ -2034,7 +2120,7 @@ void test_pile_choices() {
     asked = 0;
     run({Effect{EffectKind::PickFromDiscardToTop, 0, Target::Self}}, p, pick);
     CHECK(asked == 1 && p.deck.draw_pile().size() == 1 && p.deck.draw_pile().back().id == defend &&
-              ids_of(p.deck.discard_pile()) == Ids({strike, bash}),
+          ids_of(p.deck.discard_pile()) == Ids({strike, bash}),
           "PickFromDiscardToTop: the chosen discard card goes on top of the draw pile");
     p = player_with({}, {}, {bash});
     asked = 0;
@@ -2088,7 +2174,7 @@ void test_pile_choices() {
     players[0].energy = 3;
     apply_effects({Effect{EffectKind::DrawPlayNoCost, 0, Target::Self}}, players[0].combatant, players, enemies, -1, test_env);
     CHECK(enemies[0].combatant.hp == 49 && players[0].energy == 3 && ids_of(players[0].deck.exhaust_pile()) == Ids({strike}) &&
-              ids_of(players[0].deck.draw_pile()) == Ids({defend}),
+          ids_of(players[0].deck.draw_pile()) == Ids({defend}),
           "DrawPlayNoCost: plays the top card for free against the first living enemy, then exhausts it");
     apply_effects({Effect{EffectKind::DrawPlayNoCost, 0, Target::Self}}, players[0].combatant, players, enemies, -1, test_env);
     CHECK(players[0].combatant.block >= 1 && ids_of(players[0].deck.exhaust_pile()) == Ids({strike, defend}),
@@ -2108,10 +2194,10 @@ void test_pile_choices() {
     enemies = {make_enemy("Dummy", 50, {})};
     players[0].energy = 3;
     CHECK(play_card(players[0], players, enemies, 0, -1, test_env) == PlayResult::Ok && enemies[0].combatant.hp == 49 &&
-              players[0].energy == 2 && players[0].deck.exhaust_pile().size() == 2,
+          players[0].energy == 2 && players[0].deck.exhaust_pile().size() == 2,
           "Havoc: exhausts itself and the card it played");
     CHECK(play_card(players[0], players, enemies, 0, 0, pick) == PlayResult::Ok && enemies[0].combatant.hp == 47 &&
-              players[0].deck.draw_pile().back().id == bash,
+          players[0].deck.draw_pile().back().id == bash,
           "Headbutt: 2 hits, then a discard card on top of the draw pile");
 }
 
@@ -2232,8 +2318,8 @@ void test_amounts_and_costs() {
     f = fight(player_with({clash, strike, defend}), 1, 50);
     f.players[0].energy = 3;
     CHECK(can_play(f.players[0], 0) == PlayResult::ConditionNotMet &&
-              play_card(f.players[0], f.players, f.enemies, 0, 0, test_env) == PlayResult::ConditionNotMet &&
-              f.players[0].deck.hand().size() == 3 && f.enemies[0].combatant.hp == 50,
+          play_card(f.players[0], f.players, f.enemies, 0, 0, test_env) == PlayResult::ConditionNotMet &&
+          f.players[0].deck.hand().size() == 3 && f.enemies[0].combatant.hp == 50,
           "Clash: refused when the hand has a non-Attack, and nothing changes");
 
     // --- IfLostHP>Cost (Blood for Blood) ---
@@ -2286,19 +2372,19 @@ void test_amounts_and_costs() {
 
 namespace {
 
-std::vector<Player> hero_party(int count) {
-    std::vector<Player> players;
-    for (int i = 0; i < count; ++i) {
-        players.push_back(make_warrior());
-        players.back().combatant.hp = players.back().combatant.max_hp = 100;
+    std::vector<Player> hero_party(int count) {
+        std::vector<Player> players;
+        for (int i = 0; i < count; ++i) {
+            players.push_back(make_warrior());
+            players.back().combatant.hp = players.back().combatant.max_hp = 100;
+        }
+        return players;
     }
-    return players;
-}
 
-Enemy at_row(Enemy enemy, std::size_t row) {
-    enemy.row = row;
-    return enemy;
-}
+    Enemy at_row(Enemy enemy, std::size_t row) {
+        enemy.row = row;
+        return enemy;
+    }
 
 }  // namespace
 
@@ -2320,7 +2406,7 @@ void test_board() {
     enemies[1].combatant.hp = 0;
     CHECK(resolve_targets(Target::AnyRow, self, players, enemies, 1).size() == 2, "Dead enemies are not in the row");
     CHECK(resolve_targets(Target::SingleEnemy, self, players, enemies, 1).empty() &&
-              resolve_targets(Target::SingleEnemy, self, players, enemies, 2).size() == 1,
+          resolve_targets(Target::SingleEnemy, self, players, enemies, 2).size() == 1,
           "SingleEnemy: any enemy of any row");
 
     // --- a card on a row ---
@@ -2401,36 +2487,36 @@ void test_board() {
 
 namespace {
 
-struct Fight {
-    std::vector<Player> players;
-    std::vector<Enemy> enemies;
-};
+    struct Fight {
+        std::vector<Player> players;
+        std::vector<Enemy> enemies;
+    };
 
-Fight fight_with(const std::vector<std::vector<CardId>>& hands, const std::vector<std::string>& ids,
-                 const std::vector<CardId>& draw = {}) {
-    Fight f;
-    for (const auto& hand : hands) {
-        f.players.push_back(player_with(hand, draw));
-        f.players.back().combatant.hp = f.players.back().combatant.max_hp = 100;
-        f.players.back().energy = 10;
+    Fight fight_with(const std::vector<std::vector<CardId>>& hands, const std::vector<std::string>& ids,
+                     const std::vector<CardId>& draw = {}) {
+        Fight f;
+        for (const auto& hand : hands) {
+            f.players.push_back(player_with(hand, draw));
+            f.players.back().combatant.hp = f.players.back().combatant.max_hp = 100;
+            f.players.back().energy = 10;
+        }
+        f.enemies = place_enemies(ids, static_cast<int>(hands.size()), test_rng);
+        return f;
     }
-    f.enemies = place_enemies(ids, static_cast<int>(hands.size()), test_rng);
-    return f;
-}
 
-Enemy dummy(int hp, std::size_t row = 0) {   // an enemy that does nothing, to soak up damage
-    Enemy e = make_enemy("Dummy", hp);
-    e.row = row;
-    return e;
-}
-
-PlayResult play(Fight& f, std::size_t player, const char* card, int target = -1) {
-    const std::vector<CardInstance>& hand = f.players[player].deck.hand();
-    for (std::size_t i = 0; i < hand.size(); ++i) {
-        if (hand[i].id == card_id(card)) return play_card(f.players[player], f.players, f.enemies, static_cast<int>(i), target, test_env);
+    Enemy dummy(int hp, std::size_t row = 0) {   // an enemy that does nothing, to soak up damage
+        Enemy e = make_enemy("Dummy", hp);
+        e.row = row;
+        return e;
     }
-    return PlayResult::InvalidCard;
-}
+
+    PlayResult play(Fight& f, std::size_t player, const char* card, int target = -1) {
+        const std::vector<CardInstance>& hand = f.players[player].deck.hand();
+        for (std::size_t i = 0; i < hand.size(); ++i) {
+            if (hand[i].id == card_id(card)) return play_card(f.players[player], f.players, f.enemies, static_cast<int>(i), target, test_env);
+        }
+        return PlayResult::InvalidCard;
+    }
 
 }  // namespace
 
@@ -2719,8 +2805,8 @@ void test_map() {
                 for (const MapNode* a : map.floor_nodes(floor)) {
                     for (const MapNode* b : map.floor_nodes(floor)) {
                         for (int ta : a->next) for (int tb : b->next) {
-                            if (a->col < b->col && ta > tb) cross = false;
-                        }
+                                if (a->col < b->col && ta > tb) cross = false;
+                            }
                     }
                 }
             }
@@ -2872,10 +2958,10 @@ void test_rewards() {
     player.retain_block = true;
     end_combat(player);
     CHECK(player.deck.total_cards() == 4 && player.deck.draw_pile().size() == 4 && player.deck.hand().empty() && player.deck.discard_pile().empty() &&
-              player.deck.exhaust_pile().empty() && player.deck.in_play().empty(),
+          player.deck.exhaust_pile().empty() && player.deck.in_play().empty(),
           "End of the fight: every card is back in the draw pile, except the Status cards");
     CHECK(player.combatant.hp == 31 && player.combatant.max_hp == 40 && player.combatant.strength == 0 && player.combatant.block == 0 && !player.combatant.lost_hp &&
-              player.triggers.empty() && !player.corruption && !player.retain_block,
+          player.triggers.empty() && !player.corruption && !player.retain_block,
           "...HP stays, everything temporary goes");
 
     // the Looter steals from the squad's coins
@@ -3056,7 +3142,7 @@ void test_potions() {
         CHECK(can_use_potion(f.players[0], f.players, 0) == PotionResult::Ok, "Gambler's Brew: before any card");
         play(f, 0, "strike", 0);
         CHECK(can_use_potion(f.players[0], f.players, 0) == PotionResult::ConditionNotMet && use(f, 0, "gamblers_brew") == PotionResult::ConditionNotMet &&
-                  f.players[0].potions.size() == 1,
+              f.players[0].potions.size() == 1,
               "...not after a card has been played (the potion is kept)");
         Fight g = fight_with({{}, {}}, {"sentries"});
         start_round(g.players, g.enemies, test_rng);
@@ -3118,33 +3204,322 @@ void test_potions() {
     }
 }
 
+// ---------------------------------------------------------------------------- relics (phase F3, data)
+
+void test_relics() {
+    const std::string head = "id,name,type,price,effects,notes\n";
+    auto load = [&](const std::string& rows) { return load_relics(table_of(head + rows)); };
+    auto error_of = [&](const std::string& rows) {
+        try { load(rows); } catch (const std::exception& e) { return std::string(e.what()); }
+        return std::string();
+    };
+
+    {   // the groups
+        const std::vector<RelicData> r = load("a,A,common,6,Dice12>Exhaust:1|Damage:2,\n");
+        CHECK(r.size() == 1 && r[0].triggers.size() == 1 && r[0].triggers[0].event == RelicEvent::Dice && r[0].triggers[0].dice_mask == ((1u << 1) | (1u << 2)) &&
+              r[0].triggers[0].choices[0].size() == 2,
+              "Dice12: one trigger (die 1 or 2) with both effects (a term without '>' joins the group before it)");
+        const std::vector<RelicData> d = load("a,A,common,8,Dice4>Draw:1|Dice5>GainEnergy:1,\n");
+        CHECK(d[0].triggers.size() == 2 && d[0].triggers[1].dice_mask == (1u << 5), "A new event starts a new trigger");
+        const std::vector<RelicData> m = load("a,A,common,6,StartCombat>GainStrength:1|EndOfTurn>LoseStrength:1,\n");
+        CHECK(m[0].triggers.size() == 1 && m[0].triggers[0].choices[0].size() == 2 && m[0].triggers[0].choices[0][1].prefix == Prefix::EndOfTurn,
+              "EndOfTurn after another event is a one-shot of the group (Flex pattern)");
+        const std::vector<RelicData> o = load("a,A,common,5,EndOfTurn>NoBlock>GainBlock:1,\n");
+        CHECK(o[0].triggers[0].event == RelicEvent::EndOfTurn && o[0].triggers[0].no_block && o[0].triggers[0].choices[0][0].prefix == Prefix::None,
+              "EndOfTurn as the first term is an ordinary trigger, with a condition");
+        const std::vector<RelicData> k = load("a,A,common,6,OncePerCombat>GainStrength:1|AfterAttack>LoseStrength:1,\n");
+        CHECK(k[0].triggers[0].event == RelicEvent::None && k[0].triggers[0].scope == RelicScope::Combat && k[0].triggers[0].uses == 1 &&
+              k[0].triggers[0].choices[0][1].prefix == Prefix::AfterAttack,
+              "No event: activated by the player; OncePerCombat; AfterAttack is deferred");
+        const std::vector<RelicData> h = load("a,A,boss,,TwicePerCombat>GainEnergy:1,\n");
+        CHECK(h[0].price == -1 && h[0].rarity == RelicRarity::Boss && h[0].triggers[0].uses == 2, "TwicePerCombat, boss, no price");
+        const std::vector<RelicData> c = load("a,A,common,8,Dice5>GainBlock:1:AllPlayers||GainBlock:3,\n");
+        CHECK(c[0].triggers[0].choices.size() == 2 && c[0].triggers[0].choices[1][0].amount == 3, "A||B: the owner chooses one list");
+        const std::vector<RelicData> e = load("a,A,common,8,EndCombat>HP<4>SetHP:4,\n");
+        CHECK(e[0].triggers[0].hp_below == 4 && e[0].triggers[0].event == RelicEvent::EndCombat, "HP<4 condition");
+        const std::vector<RelicData> s = load("a,A,common,8,OnAttackPlay>Strike>AddAttackDamage:1,\n");
+        CHECK(s[0].triggers[0].strike && s[0].triggers[0].event == RelicEvent::OnAttackPlay, "Strike condition");
+        const std::vector<RelicData> u = load("a,A,common,8,OnObtain>4xCardReward|Upgrade:1:Added|DiscardRelic,\n");
+        CHECK(u[0].triggers[0].choices[0].size() == 3 && u[0].triggers[0].choices[0][0].repeat == 4 && u[0].triggers[0].choices[0][1].text == "Added",
+              "4xCardReward, Upgrade:1:Added");
+    }
+    CHECK(error_of("a,A,common,6,Nonsense>Draw:1,\n").find("unknown token") != std::string::npos, "An unknown token is an error");
+    CHECK(error_of("a,A,common,6,StartCombat>OnRest>Draw:1,\n").find("two events") != std::string::npos, "Two events in a trigger are an error");
+    CHECK(error_of("a,A,common,6,Dice7>Draw:1,\n").find("die face") != std::string::npos, "Dice7 is an error");
+    CHECK(error_of("a,A,common,6,StartCombat>Nonsense:1,\n").find("effects") != std::string::npos, "An unknown effect names the column");
+    CHECK(error_of("a,A,weird,6,StartCombat>Draw:1,\n").find("type") != std::string::npos, "An unknown type is an error");
+    CHECK(error_of("a,A,common,6,AfterAttack>Draw:1,\n").find("AfterAttack") != std::string::npos, "AfterAttack cannot open a relic");
+    CHECK(error_of("a,A,common,6,Draw:1,\na,B,common,6,Draw:1,\n").find("duplicate") != std::string::npos, "A repeated id is an error");
+
+    // the real file
+    const std::string path = std::string(DATA_DIR) + "/relics.csv";
+    if (std::filesystem::exists(path)) {
+        const std::vector<RelicData> all = read_relics(path);
+        int boss = 0, activated = 0, dice = 0;
+        for (const RelicData& relic : all) {
+            if (relic.rarity == RelicRarity::Boss) ++boss;
+            for (const RelicTrigger& t : relic.triggers) {
+                if (t.event == RelicEvent::None) ++activated;
+                if (t.event == RelicEvent::Dice) ++dice;
+            }
+        }
+        CHECK(all.size() == 78 && boss == 20, "relics.csv: 78 relics (20 boss)");
+        CHECK(activated >= 12 && dice >= 25, "relics.csv: activated and Dice relics are recognised");
+    }
+}
+
+// ---------------------------------------------------------------------------- relics (phase F3b, in combat)
+void test_relics_combat() {
+    auto give = [](Player& player, const char* id) { return give_relic(player, relic_index(id)); };
+    auto cards = [](std::initializer_list<const char*> keys) {
+        Ids ids;
+        for (const char* key : keys) ids.push_back(card_id(key));
+        return ids;
+    };
+    auto one_dummy = [&](Ids hand = {}, Ids draw = {}) {
+        Fight f = fight_with({hand}, {}, draw);
+        f.enemies = {dummy(50)};
+        return f;
+    };
+    auto slot_of = [](const Player& p, const char* id) {
+        for (std::size_t s = 0; s < p.relics.size(); ++s) if (installed_relics()[p.relics[s].relic].id == id) return s;
+        return p.relics.size();
+    };
+    auto activate = [&](Fight& f, const char* id, int target = -1, const Env& env = test_env) {
+        return use_relic(f.players[0], f.players, f.enemies, slot_of(f.players[0], id), target, env);
+    };
+    const Ids three_strikes = cards({"strike", "strike", "strike"});
+
+    {   // StartCombat
+        Fight f = one_dummy({}, three_strikes);
+        CHECK(give(f.players[0], "anchor") && !give(f.players[0], "anchor") && f.players[0].relics.size() == 1, "A relic is given once");
+        give(f.players[0], "bag_of_preparation");
+        give(f.players[0], "lantern");
+        give(f.players[0], "blood_vial");
+        f.players[0].combatant.hp = 50;
+        f.players[0].energy = 1;
+        begin_combat_relics(f.players, f.enemies, test_env);
+        CHECK(f.players[0].combatant.block == 2 && f.players[0].deck.hand().size() == 2 && f.players[0].energy == 2 && f.players[0].combatant.hp == 51,
+              "StartCombat: Anchor Block 2, Bag of Preparation 2 cards, Lantern Energy, Blood Vial HP");
+    }
+    {   // StartOfTurn / EndOfTurn / EndCombat, conditions
+        Fight f = one_dummy({}, cards({"strike", "strike", "strike", "strike", "strike", "strike"}));
+        give(f.players[0], "ring_of_the_serpent");
+        give(f.players[0], "orichalcum");
+        give(f.players[0], "frozen_core");
+        start_player_turn(f.players[0], f.players, f.enemies, test_env);
+        CHECK(f.players[0].deck.hand().size() == 6, "StartOfTurn: Ring of the Serpent draws 1 more");
+        enemy_turn(f.players, f.enemies, test_env);
+        CHECK(f.players[0].combatant.block == 2, "EndOfTurn: Orichalcum (no Block) + Frozen Core");
+        Fight g = one_dummy();
+        give(g.players[0], "orichalcum");
+        g.players[0].combatant.block = 3;
+        enemy_turn(g.players, g.enemies, test_env);
+        CHECK(g.players[0].combatant.block == 3, "Orichalcum needs NoBlock");
+        Fight e = one_dummy();
+        give(e.players[0], "meat_on_the_bone");
+        give(e.players[0], "black_blood");
+        e.players[0].combatant.hp = 3;
+        finish_combat_relics(e.players, e.enemies, test_env);
+        CHECK(e.players[0].combatant.hp == 6, "EndCombat: Meat on the Bone (HP<4 -> 4) then Black Blood +2");
+        Fight h = one_dummy();
+        give(h.players[0], "meat_on_the_bone");
+        h.players[0].combatant.hp = 9;
+        finish_combat_relics(h.players, h.enemies, test_env);
+        CHECK(h.players[0].combatant.hp == 9, "Meat on the Bone: not below 4 HP, nothing");
+        Fight c = one_dummy();
+        int coins = 5;
+        Env with_coins{test_rng, choose_first_cards};
+        with_coins.coins = &coins;
+        give(c.players[0], "golden_idol");
+        finish_combat_relics(c.players, c.enemies, with_coins);
+        CHECK(coins == 6, "EndCombat: Golden Idol +1 coin");
+        Fight n = one_dummy();
+        give(n.players[0], "golden_idol");
+        give(n.players[0], "ectoplasm");
+        finish_combat_relics(n.players, n.enemies, with_coins);
+        CHECK(coins == 6, "Ectoplasm: no coins obtained");
+    }
+    {   // Attack / Power
+        Fight f = one_dummy(cards({"strike", "anger"}));
+        give(f.players[0], "strike_dummy");
+        give(f.players[0], "wrist_blade");
+        play(f, 0, "strike", 0);
+        CHECK(f.enemies[0].combatant.hp == 50 - 2 && f.players[0].combatant.strength == 0, "Strike Dummy: a Strike does +1 damage, only for that card");
+        play(f, 0, "anger", 0);
+        CHECK(f.enemies[0].combatant.hp == 50 - 2 - 2, "Wrist Blade: a cost 0 Attack does +1 (Anger is not a Strike)");
+        Fight g = one_dummy(cards({"inflame"}));
+        give(g.players[0], "bird_faced_urn");
+        play(g, 0, "inflame");
+        CHECK(g.players[0].combatant.block == 1, "OnPowerPlay: Bird-Faced Urn");
+        Fight m = one_dummy(cards({"inflame", "demon_form"}));
+        give(m.players[0], "mummified_hand");
+        m.players[0].energy = 5;
+        play(m, 0, "inflame");
+        play(m, 0, "demon_form");
+        CHECK(m.players[0].energy == 5 - 2 + 2 - 3, "Mummified Hand: Energy only for the first Power (OncePerCombat)");
+    }
+    {   // OnHPLoss
+        Fight f = one_dummy();
+        f.enemies = {make_enemy("Dummy", 50, {Effect{EffectKind::Hits, 3, Target::TargetedPlayer}})};
+        give(f.players[0], "self_forming_clay");
+        enemy_turn(f.players, f.enemies, test_env);
+        CHECK(f.players[0].combatant.hp == 97 && f.players[0].combatant.block == 3, "OnHPLoss: Self-Forming Clay");
+        f.players[0].combatant.block = 0;
+        enemy_turn(f.players, f.enemies, test_env);
+        CHECK(f.players[0].combatant.hp == 94 && f.players[0].combatant.block == 0, "OncePerCombat: only the first HP loss");
+    }
+    {   // OnPileShuffle
+        Fight f = one_dummy({}, cards({"strike", "strike"}));
+        f.players[0].deck.add_to_discard(CardInstance{card_id("defend")});
+        give(f.players[0], "red_skull");
+        draw_cards(f.players[0], 3, f.players, f.enemies, test_env);
+        CHECK(f.players[0].combatant.strength == 1, "OnPileShuffle: Red Skull");
+    }
+    {   // rules
+        Fight f = one_dummy();
+        f.players[0].combatant.hp = 10;
+        give(f.players[0], "mark_of_pain");
+        CHECK(f.players[0].combatant.hp == 6 && f.players[0].combatant.max_hp == 100, "Mark of Pain: HP brought to 6, max HP untouched");
+        f.players[0].combatant.hp = 9;
+        process_deaths(f.players, f.enemies, test_env);
+        CHECK(f.players[0].combatant.hp == 6, "...and kept there after every action");
+        Fight p = one_dummy();
+        give(p.players[0], "sozu");
+        CHECK(!give_potion(p.players[0], potion_index("fire_potion")), "Sozu: no potions");
+        CHECK(has_relic_rule(p.players[0], EffectKind::NoPotions) && !has_relic_rule(p.players[0], EffectKind::NoCurses), "has_relic_rule");
+        Fight i = one_dummy();
+        give(i.players[0], "ice_cream");
+        i.players[0].energy = 2;
+        start_player_turn(i.players[0], i.players, i.enemies, test_env);
+        CHECK(i.players[0].energy == 2 + START_ENERGY, "Ice Cream: the Energy is kept");
+    }
+    {   // activated relics
+        Fight f = one_dummy(cards({"strike", "strike"}));
+        give(f.players[0], "akabeko");
+        CHECK(activate(f, "akabeko") == RelicResult::Ok && f.players[0].combatant.strength == 1, "Akabeko: Strength 1");
+        CHECK(activate(f, "akabeko") == RelicResult::NoUsesLeft, "OncePerCombat");
+        play(f, 0, "strike", 0);
+        CHECK(f.enemies[0].combatant.hp == 48 && f.players[0].combatant.strength == 0, "...it lasts for one Attack (2 damage), then it is lost");
+        play(f, 0, "strike", 0);
+        CHECK(f.enemies[0].combatant.hp == 47, "The next Attack is normal");
+        begin_combat_relics(f.players, f.enemies, test_env);
+        CHECK(activate(f, "akabeko") == RelicResult::Ok, "A new fight: usable again");
+        CHECK(activate(f, "anchor") == RelicResult::InvalidSlot, "A relic that is not there");
+        give(f.players[0], "anchor");
+        CHECK(activate(f, "anchor") == RelicResult::NotActivated, "A relic with an event is not activated by hand");
+    }
+    {
+        Fight f = one_dummy(cards({"strike", "defend", "anger"}), three_strikes);
+        give(f.players[0], "blue_candle");
+        give(f.players[0], "ninja_scroll");
+        give(f.players[0], "dead_branch");
+        CHECK(activate(f, "ninja_scroll") == RelicResult::MissingTarget && f.players[0].relics[slot_of(f.players[0], "ninja_scroll")].used_combat[0] == 0,
+              "A relic that needs a target is not spent without one");
+        CHECK(activate(f, "ninja_scroll", 0) == RelicResult::Ok && f.enemies[0].combatant.hp == 48, "Ninja Scroll: two Hits of 1");
+        activate(f, "blue_candle");
+        CHECK(f.players[0].deck.hand().size() == 1 && f.players[0].deck.exhaust_pile().size() == 2, "Blue Candle: exhausts up to 2 cards (the first two here)");
+        activate(f, "dead_branch");
+        CHECK(f.players[0].deck.hand().size() == 3, "Dead Branch: draws one card per exhausted card");
+    }
+    {   // Calipers and Runic Pyramid
+        Fight f = one_dummy(cards({"defend"}), cards({"strike", "strike", "strike", "strike", "strike", "strike", "strike", "strike", "strike", "strike", "strike"}));
+        give(f.players[0], "calipers");
+        give(f.players[0], "runic_pyramid");
+        f.players[0].combatant.block = 7;
+        activate(f, "calipers");
+        start_player_turn(f.players[0], f.players, f.enemies, test_env);
+        CHECK(f.players[0].combatant.block == 7, "Calipers: the Block is kept");
+        start_player_turn(f.players[0], f.players, f.enemies, test_env);
+        CHECK(f.players[0].combatant.block == 0, "...only once");
+        const std::size_t hand = f.players[0].deck.hand().size();
+        activate(f, "runic_pyramid");
+        end_player_turn(f.players[0], f.players, f.enemies, test_env);
+        CHECK(f.players[0].deck.hand().size() == hand, "Runic Pyramid: the hand is kept this turn");
+        end_player_turn(f.players[0], f.players, f.enemies, test_env);
+        CHECK(f.players[0].deck.hand().empty(), "...and discarded the next");
+    }
+    {   // Scry
+        Fight f = one_dummy({}, cards({"strike", "defend", "bash"}));   // the top of the draw pile is the Strike
+        give(f.players[0], "golden_eye");
+        Env scrying{test_rng, choose_first_cards};
+        scrying.scry = [](const Player&, const std::vector<CardInstance>& top) {
+            return top.size() == 3 && top[0].id == CardId::Strike ? std::vector<std::size_t>{0, 2} : std::vector<std::size_t>{};
+        };
+        activate(f, "golden_eye", -1, scrying);
+        CHECK(f.players[0].deck.draw_pile().size() == 1 && f.players[0].deck.draw_pile()[0].id == CardId::Defend && f.players[0].deck.discard_pile().size() == 2,
+              "Scry 3: the top cards are shown (the next card first), the chosen ones are discarded");
+    }
+    {   // the die phase
+        std::mt19937 rng(7);
+        DieState die;
+        Env env{rng, choose_first_cards};
+        env.die = &die;
+        std::vector<Player> players = {player_with({}, Ids(20, CardId::Strike))};
+        players[0].combatant.hp = players[0].combatant.max_hp = 100;
+        std::vector<Enemy> enemies = {spawn_enemy(enemy_data("jaw"), 1, rng)};
+        for (const char* id : {"captain_wheel", "the_abacus", "toolbox", "gambling_chip", "dolly_mirror"}) give_relic(players[0], relic_index(id));
+        auto slot = [&](const char* id) { return slot_of(players[0], id); };
+        const int rolled = start_round(players, enemies, env);
+        CHECK(rolled >= 1 && rolled <= 6 && die.open && die.value == rolled && players[0].combatant.block == 0, "start_round: the die is open, the Dice relics have not fired");
+        die.value = 3;
+        choose_intents(enemies, rng, 3);
+        CHECK(use_relic(players[0], players, enemies, slot("the_abacus"), -1, env) == RelicResult::Ok && die.value == 4 && enemies[0].action[0].amount == 2,
+              "The Abacus: +1 to the die, the enemy chooses again (4 -> Hits:2)");
+        CHECK(use_relic(players[0], players, enemies, slot("the_abacus"), -1, env) == RelicResult::NoUsesLeft, "OncePerRoom");
+        CHECK(use_relic(players[0], players, enemies, slot("toolbox"), -1, env) == RelicResult::Ok && die.value == 3, "Toolbox: -1 to the die");
+        CHECK(use_relic(players[0], players, enemies, slot("gambling_chip"), -1, env) == RelicResult::Ok && die.value >= 1 && die.value <= 6, "Gambling Chip: the die is rolled again");
+        std::vector<Player> pot_players = players;
+        pot_players[0].potions = {potion_index("gamblers_brew")};
+        CHECK(use_potion(pot_players[0], pot_players, enemies, 0, -1, env) == PotionResult::Ok && die.value >= 1 && die.value <= 6, "Gambler's Brew changes the die while the phase is open");
+        die.value = 1;
+        choose_intents(enemies, rng, 1);
+        CHECK(end_die_phase(players, enemies, env) == 1 && !die.open && players[0].combatant.block == 3 + 3, "end_die_phase: Captain's Wheel (Dice1) and Dolly's Mirror repeating it");
+        CHECK(end_die_phase(players, enemies, env) == 0 && players[0].combatant.block == 6, "The Dice relics fire only once per round");
+        reset_room_relics(players);
+        CHECK(use_relic(players[0], players, enemies, slot("the_abacus"), -1, env) == RelicResult::ConditionNotMet && die.value == 1, "After the phase the die cannot be changed");
+        pot_players[0].potions = {potion_index("gamblers_brew")};
+        CHECK(use_potion(pot_players[0], pot_players, enemies, 0, -1, env) == PotionResult::ConditionNotMet, "...not even by a potion");
+
+        // without Env::die the phase closes at once
+        std::vector<Player> solo = {player_with({}, Ids(20, CardId::Strike))};
+        solo[0].combatant.hp = solo[0].combatant.max_hp = 100;
+        give_relic(solo[0], relic_index("captain_wheel"));
+        std::vector<Enemy> others = {spawn_enemy(enemy_data("jaw"), 1, rng)};
+        const int plain = start_round(solo, others, rng);
+        CHECK(solo[0].combatant.block == (plain == 1 ? 3 : 0), "Without a die state the Dice relics fire at the round start");
+    }
+}
+
 const framework::Section SECTIONS[] = {
-    {"Cards", test_cards},
-    {"Combatants", test_combatants},
-    {"Deck", test_deck},
-    {"Rules", test_rules},
-    {"Targeting", test_targeting},
-    {"Effects", test_effects},
-    {"Statuses", test_statuses},
-    {"Play", test_play},
-    {"Turn", test_turn},
-    {"Csv", test_csv},
-    {"Effect parser", test_effect_parser},
-    {"Effect list", test_effect_list},
-    {"Row reader", test_row_reader},
-    {"Card Loader", test_card_loader},
-    {"Enemies Loader", test_enemy_loader},
-    {"Game Data", test_game_data},
-    {"Card effects", test_card_effects},
-    {"Behaviors", test_behaviors},
-    {"Pile choices", test_pile_choices},
-    {"Amounts & costs", test_amounts_and_costs},
-    {"Board", test_board},
-    {"Events", test_events},
-    {"Map", test_map},
-    {"Encounters", test_encounters},
-    {"Rewards", test_rewards},
-    {"Potions", test_potions},
+        {"Cards", test_cards},
+        {"Combatants", test_combatants},
+        {"Deck", test_deck},
+        {"Rules", test_rules},
+        {"Targeting", test_targeting},
+        {"Effects", test_effects},
+        {"Statuses", test_statuses},
+        {"Play", test_play},
+        {"Turn", test_turn},
+        {"Csv", test_csv},
+        {"Effect parser", test_effect_parser},
+        {"Effect list", test_effect_list},
+        {"Row reader", test_row_reader},
+        {"Card Loader", test_card_loader},
+        {"Enemies Loader", test_enemy_loader},
+        {"Game Data", test_game_data},
+        {"Card effects", test_card_effects},
+        {"Behaviors", test_behaviors},
+        {"Pile choices", test_pile_choices},
+        {"Amounts & costs", test_amounts_and_costs},
+        {"Board", test_board},
+        {"Events", test_events},
+        {"Map", test_map},
+        {"Encounters", test_encounters},
+        {"Rewards", test_rewards},
+        {"Potions", test_potions},
+        {"Relics", test_relics},
+        {"RelicsCombat", test_relics_combat},
 };
 
 // `console_test --enemies`: every real enemy of DATA_DIR plays 40 rounds against a player that cannot die.

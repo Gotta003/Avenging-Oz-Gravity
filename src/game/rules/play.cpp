@@ -33,6 +33,9 @@ PlayResult can_play(const Player& player, int hand_index) {
 int effective_cost(const Player& player, const CardInstance& card) {
     const CardVariant& variant= get_variant(card);
     int cost=variant.cost;
+    if(card.free) {
+        return 0;
+    }
     if(player.corruption && get_card_def(card.id).type==CardType::Skill) {
         return 0;
     }

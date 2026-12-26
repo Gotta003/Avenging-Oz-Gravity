@@ -13,6 +13,8 @@
 #include "game/rules/targeting.hpp"
 #include "game/rules/events.hpp"
 #include "game/rules/board.hpp"
+#include "game/rules/intent.hpp"
+#include "game/rules/potions.hpp"
 
 void apply_effect(const Effect& effect, Combatant& source, const std::vector<Combatant*>& targets, bool use_strength) {
     if (effect.kind==EffectKind::Hits) {
@@ -72,6 +74,7 @@ void apply_effect(const Effect& effect, Combatant& source, const std::vector<Com
                 break;
             case EffectKind::SetHP:
                 target->hp=std::min(effect.amount.value(), target->max_hp);
+                break;
             case EffectKind::MaxBlock:
                 break;
             case EffectKind::GainEnergy:
@@ -136,6 +139,12 @@ namespace {
             case EffectKind::FromHandToTop:
             case EffectKind::RetainBlock:
             case EffectKind::AttackReplay:
+            case EffectKind::SkillReplay:
+            case EffectKind::GainPotion:
+            case EffectKind::ChangeDie:
+            case EffectKind::MaxHPLoss:
+            case EffectKind::PickDiscardToHand:
+            case EffectKind::ExhaustUpTo:
             case EffectKind::Modify:
                 return true;
             default:
@@ -292,6 +301,55 @@ namespace {
             case EffectKind::AttackReplay:
                 player.replay_attack=true;
                 break;
+            case EffectKind::SkillReplay:
+                player.replay_skill=true;
+                break;
+            case EffectKind::GainPotion:
+                for(int i=0; i<amount; ++i) {
+                    give_random_potion(player, env.rng);
+                }
+                break;
+            case EffectKind::ChangeDie:
+                choose_intents(enemies, env.rng);
+                break;
+            case EffectKind::MaxHPLoss: {
+                const int loss=std::min(amount, std::max(player.combatant.max_hp-1, 0));
+                player.combatant.max_hp-=loss;
+                player.max_hp_lost+=loss;
+                player.combatant.hp=std::min(player.combatant.hp, player.combatant.max_hp);
+                break;
+            }
+            case EffectKind::PickDiscardToHand: {
+                const std::size_t size=player.deck.discard_pile().size();
+                if(size==0) {
+                    break;
+                }
+                CardInstance card=player.deck.take_from_discard(choose_in_pile(player, Pile::Discard, size, env));
+                card.free=(effect.text=="Cost0");
+                player.deck.add_to_hand(card);
+                break;
+            }
+            case EffectKind::ExhaustUpTo: {
+                const std::size_t hand_size=player.deck.hand().size();
+                const std::size_t most=std::min(static_cast<std::size_t>(std::max(amount, 0)), hand_size);
+                std::vector<std::size_t> chosen;
+                if(env.choose_up_to_cards) {
+                    chosen=env.choose_up_to_cards(player, most);
+                    std::vector<std::size_t> sorted=chosen;
+                    std::sort(sorted.begin(), sorted.end());
+                    const bool valid=chosen.size()<=most && (sorted.empty() || sorted.back()<hand_size) && std::adjacent_find(sorted.begin(), sorted.end())==sorted.end();
+                    if(!valid) {
+                        chosen.clear();
+                    }
+                }
+                else {
+                    for(std::size_t i=0; i<most; ++i) {
+                        chosen.push_back(i);
+                    }
+                }
+                exhausted+= exhaust_hand_cards(player, chosen, players, enemies, env);
+                break;
+            }
             case EffectKind::Modify:
                 if(effect.text.rfind("Skill:", 0)==0) {
                     player.corruption=true;

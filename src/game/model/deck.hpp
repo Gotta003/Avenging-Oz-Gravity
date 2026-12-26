@@ -20,6 +20,8 @@ public:
     void exhaust(const CardInstance& card);
     //Functions for tests and UI
     const std::vector<CardInstance>& draw_pile() const;
+    CardInstance take_from_draw_pile(std::size_t index);
+    int shuffles() const;
     const std::vector<CardInstance>& hand() const;
     const std::vector<CardInstance>& discard_pile() const;
     const std::vector<CardInstance>& exhaust_pile() const;
@@ -29,6 +31,7 @@ public:
     void end_of_combat();
 
 private:
+    int shuffles_=0;
     std::vector<CardInstance> draw_pile_;
     std::vector<CardInstance> hand_;
     std::vector<CardInstance> discard_pile_;
