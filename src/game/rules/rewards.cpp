@@ -4,6 +4,8 @@
 #include "game/rules/rewards.hpp"
 #include <algorithm>
 #include "game/model/game_data.hpp"
+#include "game/rules/potions.hpp"
+#include "game/rules/relics.hpp"
 
 CardPool::CardPool(const std::string &owner, const Unlocks &unlocks) {
     for(const CardDef& def : installed_card_defs()) {
@@ -112,6 +114,9 @@ void end_combat(Player& player) {
     player.reflect=0;
     player.replay_skill=false;
     player.cards_played=0;
+    player.retain_hand=false;
+    player.retain_block_once=false;
+    player.attack_bonus=0;
     player.combatant.max_hp+=player.max_hp_lost;
     player.max_hp_lost=0;
     Combatant& c=player.combatant;
@@ -120,4 +125,66 @@ void end_combat(Player& player) {
     c.vulnerable=0;
     c.weak=0;
     c.lost_hp=false;
+}
+
+Payout pay_rewards(std::vector<Player>& players, const Rewards& rewards, int& coins, std::mt19937& rng) {
+    Payout payout;
+    bool no_gold=false;
+    for(const Player& player : players) {
+        no_gold=no_gold || has_relic_rule(player, EffectKind::NoGoldObtain);
+    }
+    if(!no_gold) {
+        coins+=rewards.coins;
+        payout.coins=rewards.coins;
+    }
+    payout.potions_lost= award_potions(players, rewards.potions, rng);
+    payout.potions_won=rewards.potions-payout.potions_lost;
+
+    auto award_relics=[&](RelicRarity rarity, int count) {
+        for(int i=0; i<count; ++i) {
+            std::vector<std::size_t> pool;
+            for(std::size_t r=0; r<installed_relics().size(); ++r) {
+                if(installed_relics()[r].rarity!=rarity) {
+                    continue;
+                }
+                bool taken=false;
+                for(const Player& player : players) {
+                    taken=taken|| owns_relic(player, r);
+                }
+                if(!taken) {
+                    pool.push_back(r);
+                }
+            }
+            if(pool.empty() || players.empty()) {
+                return;
+            }
+            const std::size_t relic=pool[std::uniform_int_distribution<std::size_t>(0, pool.size()-1)(rng)];
+            std::size_t best=0;
+            for(std::size_t p=1; p<players.size(); ++p) {
+                if(players[p].relics.size()<players[best].relics.size()) {
+                    best=p;
+                }
+            }
+            give_relic(players[best], relic);
+            payout.relics.push_back(RelicAward{best, relic, rarity==RelicRarity::Boss});
+        }
+    };
+    award_relics(RelicRarity::Common, rewards.relics);
+    award_relics(RelicRarity::Boss, rewards.boss_relics);
+    return payout;
+}
+
+Rewards finish_fight(std::vector<Player>& players, std::vector<Enemy>& enemies, int& coins, std::mt19937& rng, const Env& env, Payout* payout) {
+    Env with_coins=env;
+    with_coins.coins=&coins;
+    finish_combat_relics(players, enemies, with_coins);
+    const Rewards rewards= combat_rewards(enemies);
+    const Payout paid= pay_rewards(players, rewards, coins, rng);
+    if(payout) {
+        *payout=paid;
+    }
+    for(Player& player : players) {
+        end_combat(player);
+    }
+    return rewards;
 }

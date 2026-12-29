@@ -60,7 +60,7 @@ int award_potions(std::vector<Player> &players, int count, std::mt19937 &rng) {
     for (int i=0; i<count; ++i) {
         Player* best=nullptr;
         for (Player& player : players) {
-            if (player.potions.size()>=static_cast<std::size_t>(POTION_SLOTS)) {
+            if (player.potions.size()>=static_cast<std::size_t>(POTION_SLOTS) || has_relic_rule(player, EffectKind::NoPotions)) {
                 continue;
             }
             if (best==nullptr || player.potions.size()<best->potions.size()) {

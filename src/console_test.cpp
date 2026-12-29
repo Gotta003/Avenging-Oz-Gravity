@@ -3491,6 +3491,78 @@ void test_relics_combat() {
     }
 }
 
+
+// ---------------------------------------------------------------------------- the end of a fight (phase F3c)
+void test_finish_fight() {
+    std::mt19937 rng(11);
+    auto dead = [&](const char* id) {
+        std::vector<Enemy> e = {spawn_enemy(enemy_data(id), 1, rng)};
+        e[0].combatant.hp = 0;
+        return e;
+    };
+    auto squad = [&](int n) {
+        std::vector<Player> players;
+        for (int i = 0; i < n; ++i) players.push_back(player_with({}, {card_id("strike")}));
+        return players;
+    };
+    {   // coins, potions, a common relic from an elite
+        std::vector<Player> players = squad(2);
+        std::vector<Enemy> elite = dead("gremlin_nob");
+        int coins = 10;
+        Payout payout;
+        const Rewards rewards = finish_fight(players, elite, coins, rng, test_env, &payout);
+        CHECK(coins == 10 + 2 && payout.coins == 2 && rewards.card_choice, "An elite: its coins go to the shared purse, a card choice is left to the caller");
+        CHECK(payout.relics.size() == 1 && !payout.relics[0].boss && installed_relics()[payout.relics[0].relic].rarity == RelicRarity::Common &&
+              owns_relic(players[payout.relics[0].player], payout.relics[0].relic), "An elite gives a Common relic to a player");
+    }
+    {   // a boss relic is added; it goes to the player with fewer relics; nobody gets a relic twice
+        std::vector<Player> players = squad(2);
+        give_relic(players[0], relic_index("anchor"));
+        std::vector<Enemy> boss = dead("slime_boss");
+        int coins = 0;
+        Payout payout;
+        finish_fight(players, boss, coins, rng, test_env, &payout);
+        CHECK(payout.relics.size() == 1 && payout.relics[0].boss && payout.relics[0].player == 1 && players[0].relics.size() == 1 && players[1].relics.size() == 1,
+              "A boss relic: a Boss one, to the player with fewer relics (the others keep theirs)");
+        std::vector<Player> all = squad(1);
+        for (std::size_t r = 0; r < installed_relics().size(); ++r) if (installed_relics()[r].rarity == RelicRarity::Common) give_relic(all[0], r);
+        std::vector<Enemy> elite = dead("gremlin_nob");
+        Payout none;
+        finish_fight(all, elite, coins, rng, test_env, &none);
+        CHECK(none.relics.empty(), "No Common relic left in the pool: nothing is given");
+    }
+    {   // rules: Ectoplasm, Sozu, full belts
+        std::vector<Player> players = squad(2);
+        give_relic(players[1], relic_index("ectoplasm"));
+        give_relic(players[0], relic_index("sozu"));
+        std::vector<Enemy> enemies = dead("large_slime");
+        int coins = 0;
+        Payout payout;
+        finish_fight(players, enemies, coins, rng, test_env, &payout);
+        CHECK(coins == 0 && payout.coins == 0, "Ectoplasm: the team gets no coins");
+        CHECK(players[0].potions.empty() && players[1].potions.size() == 1 && payout.potions_won == 1 && payout.potions_lost == 0, "Sozu: the potion goes to the other player");
+        std::vector<Player> belts = squad(1);
+        for (int i = 0; i < POTION_SLOTS; ++i) give_random_potion(belts[0], rng);
+        std::vector<Enemy> again = dead("large_slime");
+        Payout lost;
+        finish_fight(belts, again, coins, rng, test_env, &lost);
+        CHECK(lost.potions_lost == 1 && lost.potions_won == 0 && belts[0].potions.size() == static_cast<std::size_t>(POTION_SLOTS), "A full belt: the potion is lost");
+    }
+    {   // order: EndCombat relics first, then the clean-up
+        std::vector<Player> players = squad(1);
+        give_relic(players[0], relic_index("golden_idol"));
+        give_relic(players[0], relic_index("runic_pyramid"));
+        players[0].retain_hand = true;
+        players[0].attack_bonus = 3;
+        std::vector<Enemy> enemies = dead("large_slime");
+        int coins = 0;
+        const int enemy_coins = combat_rewards(enemies).coins;
+        finish_fight(players, enemies, coins, rng, test_env);
+        CHECK(enemy_coins > 0 && coins == 1 + enemy_coins, "EndCombat relics pay into the same purse (Golden Idol + the enemy coin)");
+        CHECK(!players[0].retain_hand && players[0].attack_bonus == 0 && players[0].energy == 0, "end_combat clears the temporary relic flags");
+    }
+}
+
 const framework::Section SECTIONS[] = {
         {"Cards", test_cards},
         {"Combatants", test_combatants},
@@ -3520,6 +3592,7 @@ const framework::Section SECTIONS[] = {
         {"Potions", test_potions},
         {"Relics", test_relics},
         {"RelicsCombat", test_relics_combat},
+        {"FinishFight", test_finish_fight},
 };
 
 // `console_test --enemies`: every real enemy of DATA_DIR plays 40 rounds against a player that cannot die.

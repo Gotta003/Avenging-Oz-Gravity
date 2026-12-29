@@ -20,6 +20,7 @@
 #include "game/rules/play.hpp"
 #include "game/rules/potions.hpp"
 #include "game/rules/relics.hpp"
+#include "game/rules/rewards.hpp"
 #include "game/rules/targeting.hpp"
 #include "game/view/text.hpp"
 #include "game/rules/board.hpp"
@@ -395,11 +396,13 @@ int main(int argc, char** argv) {
     const std::vector<Player>* board_players = nullptr;   // set once the fight exists
     const std::vector<Enemy>* board_enemies = nullptr;
     DieState die_state;
+    int coins = 0;
     Env env{rng, ask_cards, ask_pile_card,
             [&](const Player&) { return ask_number("A trigger needs a row", static_cast<int>(board_players->size())); },
             [&](const Player&) { return ask_number("A trigger needs an enemy (number in the list)", static_cast<int>(board_enemies->size())); },
             nullptr, ask_up_to_cards};
     env.die = &die_state;
+    env.coins = &coins;
     env.scry = [](const Player&, const std::vector<CardInstance>& top) {
         std::cout << "Scry - the top of your draw pile (next card first):\n";
         for (std::size_t i = 0; i < top.size(); ++i) std::cout << "  " << (i + 1) << ") " << get_card_def(top[i].id).name << "\n";
@@ -467,10 +470,22 @@ int main(int argc, char** argv) {
             if (final_die > 0) std::cout << "Die phase over: the die is " << final_die << ".\n";
         };
         auto victory = [&]() {
-            finish_combat_relics(players, enemies, env);
             std::cout << "\nVictory! Every enemy is dead.\n";
+            Payout payout;
+            const Rewards rewards = finish_fight(players, enemies, coins, rng, env, &payout);
+            std::cout << "Rewards: " << payout.coins << " coin(s) (purse: " << coins << "), " << payout.potions_won << " potion(s)"
+                      << (payout.potions_lost > 0 ? " (" + std::to_string(payout.potions_lost) + " lost: no room)" : std::string())
+                      << ".\n";
+            for (const RelicAward& award : payout.relics) {
+                std::cout << "  " << (award.boss ? "Boss relic: " : "Relic: ") << installed_relics()[award.relic].name << "\n";
+            }
+            if (rewards.card_choice || rewards.rare_card_choice) {
+                const CardPool pool("warrior", Unlocks{});
+                std::cout << (rewards.rare_card_choice ? "Rare card choice:" : "Card choice:");
+                for (CardId id : pool.offer(rng, rewards.rare_card_choice)) std::cout << "  " << get_card_def(id).name;
+                std::cout << "\n(the master deck comes with the rooms: the card is not added yet)\n";
+            }
         };
-
         // Player phase. Only the first player is controlled for now.
         Player& me = players[0];
         bool turn_over = false;

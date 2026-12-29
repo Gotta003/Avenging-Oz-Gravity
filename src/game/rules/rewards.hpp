@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "game/model/combatant.hpp"
+#include "game/rules/env.hpp"
 
 struct Unlocks {
     std::set<int> locks;
@@ -44,4 +45,20 @@ struct Rewards {
 };
 
 Rewards combat_rewards(const std::vector<Enemy>& enemies);
+
+struct RelicAward {
+    std::size_t player=0;
+    std::size_t relic=0;
+    bool boss=false;
+};
+
+struct Payout {
+    int coins=0;
+    int potions_won=0;
+    int potions_lost=0;
+    std::vector<RelicAward> relics;
+};
+
+Payout pay_rewards(std::vector<Player>& players, const Rewards& rewards, int& coins, std::mt19937& rng);
+Rewards finish_fight(std::vector<Player>& players, std::vector<Enemy>& enemies, int& coins, std::mt19937& rng, const Env& env, Payout* payout= nullptr);
 void end_combat(Player& player);
