@@ -21,6 +21,7 @@ std::vector<CardInstance> Deck::draw(int count, std::mt19937& rng) {
             draw_pile_=std::move(discard_pile_);
             discard_pile_.clear();
             shuffle_draw_pile(rng);
+            ++shuffles_;
         }
         if (draw_pile_.empty()) {
             return drawn;
@@ -71,6 +72,7 @@ bool Deck::take_top_card(std::mt19937 rng, CardInstance &out) {
         draw_pile_=std::move(discard_pile_);
         discard_pile_.clear();
         shuffle_draw_pile(rng);
+        ++shuffles_;
     }
     if(draw_pile_.empty()){
         return false;
@@ -127,6 +129,7 @@ void Deck::end_of_combat() {
         for(const CardInstance& card : *pile) {
             if(get_card_def(card.id).type!=CardType::Status) {
                 all.push_back(card);
+                all.back().free=false;
             }
         }
     }
@@ -144,4 +147,4 @@ CardInstance Deck::take_from_draw_pile(std::size_t index) {
     return card;
 }
 
-int shuffles() const;
+int Deck::shuffles() const {return shuffles_;}

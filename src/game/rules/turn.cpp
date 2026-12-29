@@ -10,13 +10,15 @@
 #include "game/rules/intent.hpp"
 #include "game/rules/board.hpp"
 #include "game/rules/events.hpp"
+#include "game/rules/relics.hpp"
 
 namespace {
     void begin_turn(Player &player) {
-        player.energy = START_ENERGY;
-        if (!player.retain_block) {
+        player.energy = player.retain_energy ? std::min(player.energy+START_ENERGY, MAX_ENERGY) : START_ENERGY;
+        if (!player.retain_block && !player.retain_block_once) {
             player.combatant.block = 0;
         }
+        player.retain_block_once=false;
         player.draw_blocked = false;
         player.reflect = 0;
         player.cards_played=0;
@@ -39,6 +41,7 @@ void start_player_turn(Player& player, std::vector<Player>& players, std::vector
     begin_turn(player);
     draw_cards(player, DRAW_COUNT, players, enemies, env);
     fire_event(Prefix::StartOfTurn, player, players, enemies, env);
+    fire_relics(RelicEvent::StartOfTurn, player, players, enemies, env);
 }
 
 void end_player_turn(Player& player) {
@@ -51,7 +54,10 @@ void end_player_turn(Player& player) {
             ++i;
         }
     }
-    player.deck.discard_hand();
+    if(!player.retain_hand) {
+        player.deck.discard_hand();
+    }
+    player.retain_hand=false;
 }
 
 void end_player_turn(Player& player, std::vector<Player>& players, std::vector<Enemy>& enemies, const Env& env) {
@@ -69,7 +75,10 @@ void end_player_turn(Player& player, std::vector<Player>& players, std::vector<E
     for(const CardInstance& card : ethereal) {
         exhaust_card(player, card, players, enemies, env);
     }
-    player.deck.discard_hand();
+    if(!player.retain_hand) {
+        player.deck.discard_hand();
+    }
+    player.retain_hand=false;
     process_deaths(players, enemies, env);
 }
 
@@ -141,7 +150,18 @@ int start_round(std::vector<Player>& players, std::vector<Enemy>& enemies, const
     for(Player& player : players){
         start_player_turn(player, players, enemies, env);
     }
-    return choose_intents(enemies, env.rng);
+    int die= choose_intents(enemies, env.rng);
+    if(die==0 && has_dice_relics(players)) {
+        die=std::uniform_int_distribution<int>(1, 6)(env.rng);
+    }
+    if(env.die) {
+        env.die->value=die;
+        env.die->open=die>0;
+    }
+    else {
+        fire_dice_relics(players, enemies, env, die);
+    }
+    return die;
 }
 
 int start_round(std::vector<Player>& players, std::vector<Enemy>& enemies, std::mt19937& rng) {

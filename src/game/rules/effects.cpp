@@ -15,6 +15,7 @@
 #include "game/rules/board.hpp"
 #include "game/rules/intent.hpp"
 #include "game/rules/potions.hpp"
+#include "game/rules/relics.hpp"
 
 void apply_effect(const Effect& effect, Combatant& source, const std::vector<Combatant*>& targets, bool use_strength) {
     if (effect.kind==EffectKind::Hits) {
@@ -310,7 +311,12 @@ namespace {
                 }
                 break;
             case EffectKind::ChangeDie:
-                choose_intents(enemies, env.rng);
+                if(env.die) {
+                    reroll_die(enemies, env);
+                }
+                else {
+                    choose_intents(enemies, env.rng);
+                }
                 break;
             case EffectKind::MaxHPLoss: {
                 const int loss=std::min(amount, std::max(player.combatant.max_hp-1, 0));
@@ -373,8 +379,12 @@ namespace {
 
 static void play_top_card_free(Player& player, std::vector<Player>& players, std::vector<Enemy>& enemies, const Env& env) {
     CardInstance card;
+    const int shuffles=player.deck.shuffles();
     if(!player.deck.take_top_card(env.rng, card)) {
         return;
+    }
+    if(player.deck.shuffles()>shuffles) {
+        fire_relics(RelicEvent::OnPileShuffle, player, players, enemies, env);
     }
     const CardDef& def=get_card_def(card.id);
     const CardVariant& variant=get_variant(card);
@@ -454,7 +464,7 @@ void apply_effects(
             }
             continue;
         }
-        const int repeat= evaluate(effect.repeat, context);
+        const int repeat=evaluate(effect.repeat, context);
         for(int turn=0; turn<repeat; ++turn) {
             std::vector<Combatant*> targets=resolve_targets(effect.target, source, players, enemies, chosen_index);
             if(effect.target==Target::EnemyId) {
@@ -474,7 +484,7 @@ void apply_effects(
             }
             else if(acts_on_cards_or_energy(effect.kind)) {
                 for(Combatant* target : targets) {
-                    if(Player* player= player_of(target, players)) {
+                    if(Player* player=player_of(target, players)) {
                         apply_player_effect(now, *player, players, enemies, env, context.exhausted);
                     }
                 }
@@ -487,7 +497,20 @@ void apply_effects(
                         hp_before.push_back(target->hp);
                     }
                 }
+                std::vector<std::pair<Player*, int>> watched;
+                if(effect.kind==EffectKind::Hits || effect.kind==EffectKind::Damage || effect.kind==EffectKind::LoseHP) {
+                    for(Combatant* target : targets) {
+                        if(Player* victim=player_of(target, players)) {
+                            watched.emplace_back(victim, victim->combatant.hp);
+                        }
+                    }
+                }
                 apply_effect(now, source, targets, !uses_strength(effect.amount));
+                for(const auto& entry : watched) {
+                    if(entry.first->combatant.hp<entry.second) {
+                        fire_relics(RelicEvent::OnHPLoss, *entry.first, players, enemies, env);
+                    }
+                }
                 if(effect.kind==EffectKind::Hits) {
                     for(const Combatant* target : targets) {
                         if(target->hp<=0) {

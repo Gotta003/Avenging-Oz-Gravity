@@ -13,6 +13,7 @@
 #include "game/model/constants.hpp"
 #include "game/rules/rules.hpp"
 #include "game/rules/potions.hpp"
+#include "game/rules/relics.hpp"
 
 namespace {
     constexpr int MAX_DEPTH=16;
@@ -179,13 +180,19 @@ void exhaust_card(Player& owner, const CardInstance& card, std::vector<Player>& 
 }
 
 void draw_cards(Player& owner, int count, std::vector<Player>& players, std::vector<Enemy>& enemies, const Env& env) {
-    for(const CardInstance& card : owner.deck.draw(count, env.rng)) {
+    const int shuffles=owner.deck.shuffles();
+    const std::vector<CardInstance> drawn=owner.deck.draw(count, env.rng);
+    if(owner.deck.shuffles()>shuffles) {
+        fire_relics(RelicEvent::OnPileShuffle, owner, players, enemies, env);
+    }
+    for(const CardInstance& card : drawn) {
         const CardType type= get_card_def(card.id).type;
         if(type==CardType::Status) {
             fire_event(Prefix::OnStatusDraw, owner, players, enemies, env);
         }
         if(type==CardType::Curse) {
             fire_event(Prefix::OnCurseDraw, owner, players, enemies, env);
+            fire_relics(RelicEvent::OnCurseDraw, owner, players, enemies, env);
         }
     }
 }
@@ -245,6 +252,7 @@ void collect_hand_end_effects(Player& owner) {
 void end_of_round(std::vector<Player>& players, std::vector<Enemy>& enemies, const Env& env) {
     for(Player& player : players) {
         fire_event(Prefix::EndOfTurn, player, players, enemies, env);
+        fire_relics(RelicEvent::EndOfTurn, player, players, enemies, env);
     }
     process_deaths(players, enemies, env);
 }
@@ -268,6 +276,12 @@ void after_player_attack_hit(Enemy& enemy, int hp_before, Player& attacker, std:
 }
 
 void after_card_played(Player& actor, CardType type, std::vector<Player>& players, std::vector<Enemy>& enemies, const Env& env) {
+    if(type==CardType::Power) {
+        fire_relics(RelicEvent::OnPowerPlay, actor, players, enemies, env);
+    }
+    if(type==CardType::Attack) {
+        fire_event(Prefix::AfterAttack, actor, players, enemies, env);
+    }
     const Prefix wanted=type==CardType::Skill ? Prefix::OnSkillPlay : type==CardType::Attack ? Prefix::OnAttackPlay : Prefix::None;
     if(wanted==Prefix::None) {
         return;
@@ -316,6 +330,7 @@ bool start_of_turn_shift(Enemy& enemy) {
 }
 
 void process_deaths(std::vector<Player>& players, std::vector<Enemy>& enemies, const Env& env) {
+    enforce_hp_caps(players);
     save_fallen_players(players, enemies, env);
     for(std::size_t i=0; i<enemies.size(); ++i) {
         if(enemies[i].combatant.hp>0 || enemies[i].left || enemies[i].death_handled || enemies[i].id.empty()) {

@@ -1,11 +1,14 @@
 //
 // Created by gotta-franco on 12/4/26.
 //
+#include <algorithm>
+#include <string>
 #include "game/rules/play.hpp"
 #include "game/model/card.hpp"
 #include "game/rules/effects.hpp"
 #include "game/rules/targeting.hpp"
 #include "game/rules/events.hpp"
+#include "game/rules/relics.hpp"
 #include <cstddef>
 
 PlayResult can_play(const Player& player, int hand_index) {
@@ -66,6 +69,11 @@ PlayResult play_card(
     const CardInstance& card=source.deck.hand()[index];
     const CardVariant& variant=get_variant(card);
     const std::vector<Effect> effects= card_effects(card);
+    const bool cost_zero=variant.cost_kind!=CardCost::Kind::X && effective_cost(source, card)==0;
+    const CardType card_type= get_card_def(card.id).type;
+    RelicContext relic_context;
+    relic_context.strike= get_card_def(card.id).name.find("Strike")!=std::string::npos;
+    relic_context.cost_zero=cost_zero;
     //Check target BEFORE paying anything
     for (const Effect& effect : effects) {
         const bool now=effect.prefix==Prefix::None || effect.prefix==Prefix::IfKill || effect.prefix==Prefix::IfLostHP;
@@ -90,6 +98,12 @@ PlayResult play_card(
     const CardInstance played=source.deck.take_from_hand(index);
     const CardType type= get_card_def(played.id).type;
     ++source.cards_played;
+    if(card_type==CardType::Attack) {
+        fire_relics(RelicEvent::OnAttackPlay, source, players, enemies, env, relic_context);
+    }
+    const int bonus=source.attack_bonus;
+    source.attack_bonus=0;
+    source.combatant.strength+=bonus;
     apply_effects(effects, source.combatant, players, enemies, target_index, env, x);
     if(type==CardType::Attack && source.replay_attack) {
         source.replay_attack=false;
@@ -99,6 +113,7 @@ PlayResult play_card(
         source.replay_skill=false;
         apply_effects(effects, source.combatant, players, enemies, target_index, env, x);
     }
+    source.combatant.strength=std::max(0, source.combatant.strength-bonus);
     AfterPlay after_play=variant.after_play;
     if(source.corruption && type==CardType::Skill) {
         after_play=AfterPlay::Exhaust;

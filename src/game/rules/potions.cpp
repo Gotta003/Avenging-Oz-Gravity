@@ -8,6 +8,7 @@
 #include "game/rules/effects.hpp"
 #include "game/rules/events.hpp"
 #include "game/rules/targeting.hpp"
+#include "game/rules/relics.hpp"
 
 namespace {
     bool runs_when_used(const Effect& effect) {
@@ -16,7 +17,7 @@ namespace {
 } //namespace
 
 PotionResult use_potion(Player& source, std::vector<Player>& players, std::vector<Enemy>& enemies, std::size_t slot, int target_index, const Env& env) {
-    const PotionResult usable=can_use_potion(source, players, slot);
+    const PotionResult usable=can_use_potion(source, players, slot, &env);
     if (usable!=PotionResult::Ok) {
         return usable;
     }
@@ -44,6 +45,9 @@ PotionResult use_potion(Player& source, std::vector<Player>& players, std::vecto
 }
 
 bool give_potion(Player &player, std::size_t potion) {
+    if(has_relic_rule(player, EffectKind::NoPotions)) {
+        return false;
+    }
     if (player.potions.size()>=static_cast<std::size_t>(POTION_SLOTS)) {
         return false;
     }
@@ -70,13 +74,18 @@ int award_potions(std::vector<Player> &players, int count, std::mt19937 &rng) {
     return lost;
 }
 
-PotionResult can_use_potion(const Player &player, const std::vector<Player> &players, std::size_t slot) {
+PotionResult can_use_potion(const Player &player, const std::vector<Player> &players, std::size_t slot, const Env* env) {
     if (slot>=player.potions.size()) {
         return PotionResult::InvalidSlot;
     }
     const PotionData& potion=installed_potions()[player.potions[slot]];
     if (is_passive_potion(potion)) {
         return PotionResult::Passive;
+    }
+    for(const Effect& effect : potion.effects) {
+        if(effect.kind==EffectKind::ChangeDie && env && env->die && !die_is_open(*env)) {
+            return PotionResult::ConditionNotMet;
+        }
     }
     if (potion.condition==PotionCondition::NoMove) {
         for (const Player& other : players) {

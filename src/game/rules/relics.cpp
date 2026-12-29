@@ -38,13 +38,133 @@ namespace {
         }
     }
 
+    bool contains_kind(const RelicData& relic, EffectKind kind) {
+        for(const RelicTrigger& trigger : relic.triggers) {
+            for(const EffectList& list : trigger.choices) {
+                for(const Effect& effect : list) {
+                    if(effect.kind==kind) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    void fire_dice_triggers_of(Player& owner, std::size_t slot, int face, std::vector<Player>& players, std::vector<Enemy>& enemies, const Env& env);
+
+    bool is_rule(EffectKind kind) {
+        switch (kind) {
+            case EffectKind::RetainEnergy:
+            case EffectKind::CapHP:
+            case EffectKind::NoCurses:
+            case EffectKind::NoGoldObtain:
+            case EffectKind::NoPotions:
+            case EffectKind::NoRest:
+            case EffectKind::NoSmith:
+            case EffectKind::NoPathRestriction:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    bool is_not_in_combat(EffectKind kind) {
+        switch(kind) {
+            case EffectKind::Upgrade:
+            case EffectKind::RemoveCard:
+            case EffectKind::Transform:
+            case EffectKind::CardReward:
+            case EffectKind::RareCardReward:
+            case EffectKind::ObtainRelic:
+            case EffectKind::GainCurse:
+            case EffectKind::DiscardRelic:
+            case EffectKind::AddUse:
+            case EffectKind::BuyRandomPotion:
+            case EffectKind::BuyRandomRelic:
+                return true;
+            default:
+                return false;
+        }
+    }
+
     void run_relic_effect(const Effect& effect, Player& owner, std::size_t slot, int target_index, std::vector<Player>& players, std::vector<Enemy>& enemies, const Env& env) {
         const int amount=effect.amount.value();
         const int repeat=std::max(effect.repeat.value(), 1);
         switch (effect.kind) {
             case EffectKind::Scry:
                 scry(owner, amount, env);
+                return;
+            case EffectKind::RetainAnyCard:
+                owner.retain_hand=true;
+                return;
+            case EffectKind::RetainBlock:
+                owner.retain_block_once=true;
+                return;
+            case EffectKind::AddAttackDamage:
+                owner.attack_bonus+=amount*repeat;
+                return;
+            case EffectKind::GainCoin:
+                if(env.coins && !has_relic_rule(owner, EffectKind::NoGoldObtain)) {
+                    *env.coins+=amount*repeat;
+                }
+                return;
+            case EffectKind::RerollDie:
+                reroll_die(enemies, env);
+                return;
+            case EffectKind::AddValueToDie:
+                shift_die(enemies, env, amount);
+                return;
+            case EffectKind::SubValueToDie:
+                shift_die(enemies, env, -amount);
+                return;
+            case EffectKind::TriggerDieRelic: {
+                const int face=amount>0 ? amount : g_round_die;
+                if(face<1 || face>6) {
+                    return;
+                }
+                std::vector<std::size_t> candidates;
+                for(std::size_t s=0; s<owner.relics.size(); ++s) {
+                    if(s==slot) {
+                        continue;
+                    }
+                    const RelicData& other= data_of(owner.relics[s]);
+                    if(contains_kind(other, EffectKind::TriggerDieRelic)) {
+                        continue;
+                    }
+                    for(const RelicTrigger& trigger : other.triggers) {
+                        if(trigger.event==RelicEvent::Dice && (trigger.dice_mask & (1u<<face))) {
+                            candidates.push_back(s);
+                            break;
+                        }
+                    }
+                }
+                if(candidates.empty()) {
+                    return;
+                }
+                std::size_t pick=0;
+                if(candidates.size()>1 && env.choose_relic) {
+                    const std::size_t answer=env.choose_relic(owner,candidates);
+                    if(std::find(candidates.begin(), candidates.end(), answer)!=candidates.end()) {
+                        pick=static_cast<std::size_t>(std::find(candidates.begin(), candidates.end(), answer)-candidates.begin());
+                    }
+                }
+                fire_dice_triggers_of(owner, candidates[pick], face, players, enemies, env);
+                return;
+            }
+            default:
                 break;
+        }
+        if(is_rule(effect.kind) || is_not_in_combat(effect.kind)) {
+            return;
+        }
+        Effect plain=effect;
+        plain.prefix=Prefix::None;
+        if(target_index>=0 && needs_target_choice(effect.target)) {
+            apply_effects({plain}, owner.combatant, players, enemies, target_index, env);
+        }
+        else {
+            run_owner_effect(plain, owner, players, enemies, env);
         }
     }
 
@@ -77,16 +197,162 @@ namespace {
             }
         }
     }
+
+    bool uses_left(const RelicState& state, std::size_t t, const RelicTrigger& trigger) {
+        if(trigger.uses<=0) {
+            return true;
+        }
+        if(trigger.scope==RelicScope::Combat) {
+            return state.used_combat[t]<trigger.uses;
+        }
+        if(trigger.scope==RelicScope::Room) {
+            return state.used_room[t]<trigger.uses;
+        }
+        return true;
+    }
+
+    bool is_die_change(EffectKind kind) {
+        return kind==EffectKind::RerollDie || kind==EffectKind::AddValueToDie || kind==EffectKind::SubValueToDie;
+    }
+
+    void size_counters(RelicState& state) {
+        const std::size_t count= data_of(state).triggers.size();
+        state.used_combat.assign(count, 0);
+        state.used_room.assign(count, 0);
+    }
+
+    bool conditions_hold(const RelicTrigger& trigger, const Player& owner, const RelicContext& context) {
+        if(trigger.no_block && owner.combatant.block>0) {
+            return false;
+        }
+        if(trigger.hp_below>0 && owner.combatant.hp>=trigger.hp_below) {
+            return false;
+        }
+        if(trigger.strike && !context.strike) {
+            return false;
+        }
+        if(trigger.cost_zero && !context.cost_zero) {
+            return false;
+        }
+        return true;
+    }
 } //namespace
 
-bool owns_relic(const Player& player, std::size_t relic);
-bool give_relic(Player& player, std::size_t relic);
-bool has_relic_rule(const Player& player, EffectKind kind);
-void begin_combat_relics(std::vector<Player>& players, std::vector<Enemy>& enemies, const Env& env);
-void finish_combat_relics(std::vector<Player>& players, std::vector<Enemy>& enemies, const Env& env);
-void reset_room_relics(std::vector<Player>& players);
-void fire_relics(RelicEvent event, Player& owner, std::vector<Player>& players, std::vector<Enemy>& enemies, const Env& env, const RelicContext& context);
-void enforce_hp_caps(std::vector<Player>& players);
+bool owns_relic(const Player& player, std::size_t relic) {
+    for(const RelicState& state : player.relics) {
+        if(state.relic==relic) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool give_relic(Player& player, std::size_t relic) {
+    if(relic>=installed_relics().size() || owns_relic(player, relic)) {
+        return false;
+    }
+    RelicState state;
+    state.relic=relic;
+    size_counters(state);
+    player.relics.push_back(state);
+    for(const RelicTrigger& trigger : installed_relics()[relic].triggers) {
+        if(trigger.event!=RelicEvent::Always) {
+            continue;
+        }
+        for(const EffectList& list : trigger.choices) {
+            for(const Effect& effect : list) {
+                if(effect.kind==EffectKind::RetainEnergy) {
+                    player.retain_energy=true;
+                }
+                if(effect.kind==EffectKind::CapHP) {
+                    const int cap=effect.amount.value();
+                    player.hp_cap=player.hp_cap==0 ? cap : std::min(player.hp_cap, cap);
+                }
+            }
+        }
+    }
+    if(player.hp_cap>0) {
+        player.combatant.hp=std::min(player.combatant.hp, player.hp_cap);
+    }
+    return true;
+}
+
+bool has_relic_rule(const Player& player, EffectKind kind) {
+    for(const RelicState& state : player.relics) {
+        for(const RelicTrigger& trigger : data_of(state).triggers) {
+            if(trigger.event!=RelicEvent::Always) {
+                continue;
+            }
+            for(const EffectList& list : trigger.choices) {
+                for(const Effect& effect : list) {
+                    if(effect.kind==kind) {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    return false;
+}
+
+void begin_combat_relics(std::vector<Player>& players, std::vector<Enemy>& enemies, const Env& env) {
+    for(Player& player : players) {
+        for(RelicState& state : player.relics) {
+            size_counters(state);
+        }
+        player.retain_hand=false;
+        player.retain_block_once=false;
+        player.attack_bonus=0;
+    }
+    for(Player& player : players) {
+        fire_relics(RelicEvent::StartCombat, player, players, enemies, env);
+    }
+    enforce_hp_caps(players);
+    process_deaths(players, enemies, env);
+}
+
+void finish_combat_relics(std::vector<Player>& players, std::vector<Enemy>& enemies, const Env& env) {
+    for(Player& player : players) {
+        fire_relics(RelicEvent::EndCombat, player, players, enemies, env);
+    }
+    enforce_hp_caps(players);
+}
+
+void reset_room_relics(std::vector<Player>& players) {
+    for(Player& player : players) {
+        for(RelicState& state : player.relics) {
+            std::fill(state.used_room.begin(), state.used_room.end(), 0);
+        }
+    }
+}
+
+void fire_relics(RelicEvent event, Player& owner, std::vector<Player>& players, std::vector<Enemy>& enemies, const Env& env, const RelicContext& context) {
+    if(owner.combatant.hp<=0) {
+        return;
+    }
+    for(std::size_t slot=0; slot<owner.relics.size(); ++slot) {
+        const RelicData& data= data_of(owner.relics[slot]);
+        for(std::size_t t=0; t<data.triggers.size(); ++t) {
+            const RelicTrigger& trigger=data.triggers[t];
+            RelicState& state=owner.relics[slot];
+            if(trigger.event!=event || !conditions_hold(trigger, owner, context) || !uses_left(state, t, trigger)) {
+                continue;
+            }
+            ++state.used_combat[t];
+            ++state.used_room[t];
+            run_trigger(owner, slot, trigger, -1, players, enemies, env);
+        }
+    }
+}
+
+void enforce_hp_caps(std::vector<Player>& players) {
+    for(Player& player : players) {
+        if(player.hp_cap>0 && player.combatant.hp>player.hp_cap) {
+            player.combatant.hp=player.hp_cap;
+        }
+    }
+}
+
 void fire_dice_relics(std::vector<Player>& players, std::vector<Enemy>& enemies, const Env& env, int die) {
     if(die<1||die>6) {
         return;
@@ -104,9 +370,105 @@ void fire_dice_relics(std::vector<Player>& players, std::vector<Enemy>& enemies,
     enforce_hp_caps(players);
     process_deaths(players, enemies, env);
 }
-bool has_dice_relics(const std::vector<Player>& players);
-RelicResult can_use_relic(const Player& player, std::size_t slot, const Env& env);
-RelicResult use_relic(Player& source, std::vector<Player>& players, std::vector<Enemy>& enemies, std::size_t slot, int target_index, const Env& env);
-bool die_is_open(const Env& env);
-void reroll_die(std::vector<Enemy>& enemies, const Env& env);
-void shift_die(std::vector<Enemy>& enemies, const Env& env, int delta);
+
+bool has_dice_relics(const std::vector<Player>& players) {
+    for(const Player& player : players) {
+        for(const RelicState& state : player.relics) {
+            for(const RelicTrigger& trigger : data_of(state).triggers) {
+                if(trigger.event==RelicEvent::Dice) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+RelicResult can_use_relic(const Player& player, std::size_t slot, const Env& env) {
+    if(slot>=player.relics.size()) {
+        return RelicResult::InvalidSlot;
+    }
+    const RelicState& state=player.relics[slot];
+    const RelicData& data= data_of(state);
+    for(std::size_t t=0; t<data.triggers.size(); ++t) {
+        const RelicTrigger& trigger=data.triggers[t];
+        if(trigger.event!=RelicEvent::None) {
+            continue;
+        }
+        if(!uses_left(state, t, trigger)) {
+            return RelicResult::NoUsesLeft;
+        }
+        bool playable=false;
+        bool die_change=false;
+        for(const EffectList& list : trigger.choices) {
+            for(const Effect& effect : list) {
+                if(!is_not_in_combat(effect.kind)) {
+                    playable=true;
+                }
+                if(is_die_change(effect.kind)) {
+                    die_change=true;
+                }
+            }
+        }
+        if(!playable) {
+            return RelicResult::NotYet;
+        }
+        if(die_change && !die_is_open(env)) {
+            return RelicResult::ConditionNotMet;
+        }
+        return RelicResult::Ok;
+    }
+    return RelicResult::NotActivated;
+}
+
+RelicResult use_relic(Player& source, std::vector<Player>& players, std::vector<Enemy>& enemies, std::size_t slot, int target_index, const Env& env) {
+    const RelicResult usable= can_use_relic(source, slot, env);
+    if(usable!=RelicResult::Ok) {
+        return usable;
+    }
+    const RelicData& data=data_of(source.relics[slot]);
+    std::size_t t=0;
+    while(data.triggers[t].event!=RelicEvent::None) {
+        ++t;
+    }
+    const RelicTrigger& trigger=data.triggers[t];
+    for(const EffectList& list : trigger.choices) {
+        for(const Effect& effect : list) {
+            if(effect.prefix!=Prefix::None || !needs_target_choice(effect.target) || is_not_in_combat(effect.kind)) {
+                continue;
+            }
+            if(target_index<0) {
+                return RelicResult::MissingTarget;
+            }
+            if(resolve_targets(effect.target, source.combatant, players, enemies, target_index).empty()) {
+                return RelicResult::InvalidTarget;
+            }
+        }
+    }
+    ++source.relics[slot].used_combat[t];
+    ++source.relics[slot].used_room[t];
+    run_trigger(source, slot, trigger, target_index, players, enemies, env);
+    enforce_hp_caps(players);
+    process_deaths(players, enemies, env);
+    return RelicResult::Ok;
+}
+
+bool die_is_open(const Env& env) {
+    return env.die && env.die->open && env.die->value>0;
+}
+
+void reroll_die(std::vector<Enemy>& enemies, const Env& env) {
+    if(!die_is_open(env)) {
+        return;
+    }
+    env.die->value=std::uniform_int_distribution<int>(1, 6)(env.rng);
+    choose_intents(enemies, env.rng, env.die->value);
+}
+
+void shift_die(std::vector<Enemy>& enemies, const Env& env, int delta) {
+    if(!die_is_open(env)) {
+        return;
+    }
+    env.die->value=std::clamp(env.die->value+delta, 1, 6);
+    choose_intents(enemies, env.rng, env.die->value);
+}
