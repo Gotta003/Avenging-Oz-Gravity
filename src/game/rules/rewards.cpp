@@ -3,6 +3,7 @@
 //
 #include "game/rules/rewards.hpp"
 #include <algorithm>
+#include <random>
 #include "game/model/game_data.hpp"
 #include "game/rules/potions.hpp"
 #include "game/rules/relics.hpp"
@@ -26,7 +27,7 @@ CardPool::CardPool(const std::string &owner, const Unlocks &unlocks) {
     }
 }
 
-std::vector<CardId> CardPool::offer(std::mt19937 &rng, bool rare_only) const {
+std::vector<CardId> CardPool::offer(std::mt19937 &rng, bool rare_only, std::size_t count) const {
     std::vector<CardId> offered;
     auto already=[&](CardId card) {
         return std::find(offered.begin(), offered.end(), card)!=offered.end();
@@ -44,7 +45,7 @@ std::vector<CardId> CardPool::offer(std::mt19937 &rng, bool rare_only) const {
         offered.push_back(options[std::uniform_int_distribution<std::size_t>(0, options.size()-1)(rng)]);
     };
     if(rare_only) {
-        while(offered.size()<static_cast<std::size_t>(OFFER_SIZE) && offered.size()<rares_.size()) {
+        while(offered.size()<count && offered.size()<rares_.size()) {
             offer_rare();
         }
         return offered;
@@ -58,7 +59,7 @@ std::vector<CardId> CardPool::offer(std::mt19937 &rng, bool rare_only) const {
     }
     std::shuffle(order.begin(), order.end(), rng);
     for(int entry : order) {
-        if(offered.size()>=static_cast<std::size_t>(OFFER_SIZE)) {
+        if(offered.size()>=count) {
             break;
         }
         if(entry<0) {
@@ -188,3 +189,42 @@ Rewards finish_fight(std::vector<Player>& players, std::vector<Enemy>& enemies, 
     }
     return rewards;
 }
+
+bool CardPool::draw(std::mt19937& rng, Rarity rarity, CardId& out) {
+    std::vector<CardId> options;
+    if(rarity==Rarity::Rare) {
+        options=rares_;
+    }
+    else {
+        for(CardId card : entries_) {
+            if(get_card_def(card).rarity==rarity) {
+                options.push_back(card);
+            }
+        }
+    }
+    if(options.empty()) {
+        return false;
+    }
+    out=options[std::uniform_int_distribution<std::size_t>(0, options.size()-1)(rng)];
+    take(out);
+    return true;
+}
+
+bool CardPool::random_card(std::mt19937& rng, CardId except, CardId& out) const {
+    std::vector<CardId> options;
+    for(CardId card : entries_)  {
+        if(card!=except && std::find(options.begin(), options.end(), card)==options.end()) {
+            options.push_back(card);
+        }
+    }
+    for(CardId card : rares_) {
+        if(card!=except) {
+            options.push_back(card);
+        }
+    }
+    if(options.empty()) {
+        return false;
+    }
+    out=options[std::uniform_int_distribution<std::size_t>(0, options.size()-1)(rng)];
+    return true;
+};

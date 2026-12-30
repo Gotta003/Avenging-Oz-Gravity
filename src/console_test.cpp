@@ -39,6 +39,8 @@
 #include "game/rules/rewards.hpp"
 #include "game/rules/potions.hpp"
 #include "game/rules/relics.hpp"
+#include "game/rules/deck_ops.hpp"
+#include "game/rules/rooms.hpp"
 #include "game/loader/relic_loader.hpp"
 #include <filesystem>
 #include "game/loader/potion_loader.hpp"
@@ -1719,7 +1721,8 @@ const char* FIXTURE_CARDS =
         "inflame,Inflame,Power,uncommon,2,,GainStrength:1,,,1,,,,warrior,\n"
         "juggernaut,Juggernaut,Power,rare,2,,OnBlockGain>Damage:1,,,,OnBlockGain>Damage:2,,,warrior,\n"
         "metallicize,Metallicize,Power,uncommon,1,,EndOfTurn>GainBlock:1,,,0,,,,warrior,\n"
-        "sentinel,Sentinel,Skill,uncommon,1,,GainBlock:2:AnyPlayer|OnExhaust>GainEnergy:2,,,,GainBlock:3:AnyPlayer|OnExhaust>GainEnergy:3,,,warrior,\n";
+        "sentinel,Sentinel,Skill,uncommon,1,,GainBlock:2:AnyPlayer|OnExhaust>GainEnergy:2,,,,GainBlock:3:AnyPlayer|OnExhaust>GainEnergy:3,,,warrior,\n"
+        "injury,Injury,Curse,,,,,,Unplayable,,,,,curse,\n";
 
 const char* FIXTURE_ENEMIES =
         "id,name,type,act,base,ascension,mode,hp,behavior,intents,passive_name,passives,recruits,rewards,dice,notes\n"
@@ -1945,7 +1948,7 @@ void test_game_data() {
     } catch (const std::invalid_argument&) {
         refused = true;
     }
-    CHECK(refused && card_id("strike") == CardId::Strike && game_data().cards.size() == 41, "A bad install changes nothing");
+    CHECK(refused && card_id("strike") == CardId::Strike && game_data().cards.size() == 42, "A bad install changes nothing");
 
     // --- reading the data folder ---
     e = error_of([] { read_game_data("/definitely/not/here"); });
@@ -3563,6 +3566,233 @@ void test_finish_fight() {
     }
 }
 
+
+// ---------------------------------------------------------------------------- the master deck and the rooms (phase F4b)
+namespace {
+    struct TestRun {
+        std::mt19937 rng{21};
+        int coins = 0;
+        std::vector<Player> players;
+        std::vector<CardPool> pools;
+        Env env{rng, choose_first_cards};
+        RunContext context{players, pools, env};
+        TestRun(int count, std::initializer_list<const char*> deck) {
+            env.coins = &coins;
+            for (int i = 0; i < count; ++i) {
+                std::vector<CardId> ids;
+                for (const char* key : deck) ids.push_back(card_id(key));
+                players.push_back(player_with({}, ids));
+                pools.emplace_back("warrior", Unlocks{});
+            }
+        }
+        Player& p(std::size_t i = 0) { return players[i]; }
+        int upgraded(std::size_t i = 0) const {
+            int n = 0;
+            for (const CardInstance& c : players[i].deck.draw_pile()) n += c.upgraded ? 1 : 0;
+            return n;
+        }
+        bool take(const char* relic, std::size_t i = 0) { return obtain_relic(i, relic_index(relic), context); }
+    };
+}  // namespace
+
+void test_rooms() {
+    {   // upgrade filters (War Paint, Whetstone) and the relic is spent
+        TestRun run(1, {"strike", "strike", "defend", "defend", "bash", "impervious"});
+        run.take("war_paint");
+        const std::vector<CardInstance>& deck = run.p().deck.draw_pile();
+        int defends_up = 0;
+        for (const CardInstance& c : deck) defends_up += (c.id == CardId::Defend && c.upgraded) ? 1 : 0;
+        CHECK(defends_up >= 1 && run.upgraded() == 2, "War Paint: a Defend, then a Skill are upgraded");
+        CHECK(run.p().relics.empty(), "...and the relic is discarded");
+        run.take("whetstone");
+        CHECK(deck[0].upgraded && deck[1].upgraded && run.upgraded() == 4 && run.p().relics.empty(), "Whetstone: a Strike, then an Attack");
+        TestRun picky(1, {"strike", "strike", "bash"});
+        picky.env.choose_deck_cards = [](const Player&, std::size_t, const std::vector<std::size_t>& candidates) { return std::vector<std::size_t>{candidates.back()}; };
+        picky.take("whetstone");
+        CHECK(!picky.p().deck.draw_pile()[0].upgraded && picky.p().deck.draw_pile()[1].upgraded && picky.p().deck.draw_pile()[2].upgraded,
+              "The player picks which cards (Env::choose_deck_cards): here the last candidate each time");
+    }
+    {   // upgrade N, remove, transform
+        TestRun run(1, {"strike", "strike", "defend", "defend", "bash", "anger", "carnage"});
+        run.take("astrolabe");
+        CHECK(run.upgraded() == 3 && run.p().relics.empty(), "Astrolabe: 3 cards upgraded");
+        run.take("empty_cage");
+        CHECK(run.p().deck.draw_pile().size() == 5, "Empty Cage: 2 cards removed");
+        std::vector<CardId> before;
+        for (const CardInstance& c : run.p().deck.draw_pile()) before.push_back(c.id);
+        run.take("pandora_box");
+        bool changed = true;
+        for (std::size_t i = 0; i < 3; ++i) changed = changed && run.p().deck.draw_pile()[i].id != before[i];
+        CHECK(run.p().deck.draw_pile().size() == 5 && changed && run.p().deck.draw_pile()[3].id == before[3], "Pandora's Box: 3 cards become other cards of the pool");
+    }
+    {   // card rewards
+        TestRun run(1, {"strike", "defend"});
+        std::size_t seen = 0;
+        run.env.choose_reward_card = [&](const Player&, const std::vector<CardId>& offers) { seen = offers.size(); return 1; };
+        run.take("orrery");
+        CHECK(run.p().deck.draw_pile().size() == 2 + 4 && seen == 3, "Orrery: 4 card rewards of 3 cards");
+        const std::size_t rares_before = run.pools[0].rare_count();
+        run.take("enchiridion");
+        CHECK(run.p().deck.draw_pile().size() == 2 + 5 && seen == std::min<std::size_t>(5, rares_before) && run.pools[0].rare_count() == rares_before - 1,
+              "Enchiridion: a reward of rare cards (up to 5); the card leaves the pool");
+        TestRun skip(1, {"strike"});
+        skip.env.choose_reward_card = [](const Player&, const std::vector<CardId>&) { return -1; };
+        skip.take("orrery");
+        CHECK(skip.p().deck.draw_pile().size() == 1, "A reward can be skipped");
+        TestRun tiny(1, {"strike", "defend"});
+        tiny.coins = 1;
+        tiny.take("tiny_house");
+        CHECK(tiny.p().deck.draw_pile().size() == 3 && tiny.p().potions.size() == 1 && tiny.coins == 4 && tiny.upgraded() == 1 && tiny.p().relics.empty(),
+              "Tiny House: a card, a potion, 3 coins, an upgrade");
+    }
+    {   // curses, relics
+        TestRun run(1, {"strike"});
+        run.take("cursed_key");
+        CHECK(run.p().deck.draw_pile().size() == 3 && get_card_def(run.p().deck.draw_pile()[1].id).type == CardType::Curse, "Cursed Key: 2 Curses join the deck");
+        TestRun safe(1, {"strike"});
+        safe.take("omamori");
+        safe.take("cursed_key");
+        CHECK(safe.p().deck.draw_pile().size() == 1, "Omamori: no Curses");
+        TestRun bell(1, {"strike"});
+        bell.take("calling_bell");
+        CHECK(bell.p().relics.size() == 3 && bell.p().deck.draw_pile().size() == 2, "Calling Bell: 3 relics and a Curse, the bell itself is gone");
+        TestRun coin(1, {"strike"});
+        coin.take("old_coin");
+        CHECK(coin.coins == 10 && coin.p().relics.empty(), "Old Coin: 10 coins, then it is gone");
+        TestRun twice(2, {"strike"});
+        CHECK(twice.take("anchor", 0) && !twice.take("anchor", 0), "A relic is taken once");
+    }
+    {   // cards that join the deck: Molten Egg / Toxic Egg, 3 uses
+        TestRun run(1, {"strike"});
+        run.take("molten_egg");
+        run.take("toxic_egg");
+        add_card_to_deck(0, CardInstance{card_id("bash")}, run.context);
+        add_card_to_deck(0, CardInstance{card_id("impervious")}, run.context);
+        add_card_to_deck(0, CardInstance{card_id("inflame")}, run.context);
+        const std::vector<CardInstance>& deck = run.p().deck.draw_pile();
+        CHECK(deck[1].upgraded && deck[2].upgraded && !deck[3].upgraded, "Molten Egg upgrades an Attack added, Toxic Egg a Skill, not a Power");
+        add_card_to_deck(0, CardInstance{card_id("anger")}, run.context);
+        add_card_to_deck(0, CardInstance{card_id("carnage")}, run.context);
+        add_card_to_deck(0, CardInstance{card_id("iron_wave")}, run.context);
+        CHECK(run.p().relics.size() == 1 && !run.p().deck.draw_pile()[6].upgraded, "AddUse:3: after 3 cards the Molten Egg is discarded");
+    }
+    {   // campfire
+        TestRun run(1, {"strike", "defend"});
+        run.p().combatant.hp = 5;
+        CHECK(rest_heal(0, run.context) == RestResult::Ok && run.p().combatant.hp == 8, "Rest: 3 HP");
+        run.p().combatant.hp = 99;
+        rest_heal(0, run.context);
+        CHECK(run.p().combatant.hp == run.p().combatant.max_hp, "...never above the max HP");
+        run.take("regal_pillow");
+        run.p().combatant.max_hp = 100;
+        run.p().combatant.hp = 50;
+        rest_heal(0, run.context);
+        CHECK(run.p().combatant.hp == 56, "Regal Pillow: 3 more HP when you rest");
+        CHECK(rest_smith(0, run.context) == RestResult::Ok && run.upgraded() == 1, "Smith: a card is upgraded");
+        run.take("peach_pipe");
+        rest_heal(0, run.context);
+        CHECK(run.p().deck.draw_pile().size() == 1, "Peace Pipe (OnRest): a card is removed");
+        TestRun dripper(1, {"strike"});
+        dripper.take("coffee_dripper");
+        dripper.take("fusion_hammer");
+        CHECK(!rest_options(dripper.p()).rest && !rest_options(dripper.p()).smith, "Coffee Dripper and Fusion Hammer switch the options off");
+        CHECK(rest_heal(0, dripper.context) == RestResult::NotAllowed && rest_smith(0, dripper.context) == RestResult::NotAllowed, "...and the rooms refuse them");
+        TestRun done(1, {"strike"});
+        done.p().deck.set_card(0, CardInstance{card_id("strike"), true});
+        CHECK(rest_smith(0, done.context) == RestResult::NothingToUpgrade, "Nothing to upgrade");
+        TestRun snake(2, {"strike"});
+        snake.take("ssserpent_head", 1);
+        enter_event_room(snake.context);
+        CHECK(snake.coins == 2, "Events: Ssserpent Head gives 2 coins");
+    }
+    {   // path
+        std::mt19937 rng(5);
+        const GameMap map = generate_map(0, rng);
+        TestRun run(1, {"strike"});
+        CHECK(!has_path_freedom(run.players), "No Wing Boots, no freedom");
+        run.take("wing_boots");
+        const MapNode* from = map.floor_nodes(0).front();
+        CHECK(has_path_freedom(run.players) && free_path_choices(map, from).size() == map.floor_nodes(1).size() && free_path_choices(map, from).size() >= map.choices(from).size(),
+              "Wing Boots: every room of the next floor");
+        spend_path_freedom(run.context);
+        spend_path_freedom(run.context);
+        CHECK(has_path_freedom(run.players), "2 uses: still there");
+        spend_path_freedom(run.context);
+        CHECK(!has_path_freedom(run.players) && run.p().relics.empty(), "The 3rd use: the Wing Boots are gone");
+    }
+    {   // the Courier in combat
+        Fight f = fight_with({{card_id("strike")}}, {}, {});
+        f.enemies = {dummy(20)};
+        int coins = 20;
+        Env env{test_rng, choose_first_cards};
+        env.coins = &coins;
+        std::string offered;
+        int asked_price = -1;
+        env.confirm_purchase = [&](const Player&, const std::string& what, int price) { offered = what; asked_price = price; return true; };
+        give_relic(f.players[0], relic_index("the_courier"));
+        f.players[0].potions.clear();
+        // A||B: the second alternative = a random relic
+        env.choose_option = [](const Player&, std::size_t) { return std::size_t{1}; };
+        CHECK(use_relic(f.players[0], f.players, f.enemies, 0, -1, env) == RelicResult::Ok && !offered.empty() && f.players[0].relics.size() == 2 && coins == 20 - asked_price,
+              "The Courier: a random relic is offered and bought");
+        Fight g = fight_with({{card_id("strike")}}, {}, {});
+        g.enemies = {dummy(20)};
+        give_relic(g.players[0], relic_index("the_courier"));
+        env.choose_option = [](const Player&, std::size_t) { return std::size_t{0}; };
+        env.confirm_purchase = [&](const Player&, const std::string&, int) { return false; };
+        coins = 20;
+        CHECK(use_relic(g.players[0], g.players, g.enemies, 0, -1, env) == RelicResult::Ok && g.players[0].potions.empty() && coins == 20, "...or refused: nothing is paid");
+    }
+}
+
+void test_merchant() {
+    TestRun run(2, {"strike", "defend", "bash"});
+    Merchant shop = make_merchant(run.players, run.rng);
+    CHECK(shop.relics.size() == 3 && shop.potions.size() == 3, "The merchant has 3 relics and 3 potions");
+    bool fine = true;
+    for (std::size_t r : shop.relics) {
+        const RelicData& data = installed_relics()[r];
+        fine = fine && data.price >= 0 && (data.rarity == RelicRarity::Common || data.rarity == RelicRarity::Shop);
+    }
+    CHECK(fine, "...relics that can be sold (a price, not Boss)");
+    const int base = installed_relics()[shop.relics[0]].price;
+    CHECK(relic_price(shop, 0) == std::max(base - 1, 0) && relic_price(shop, 1) == installed_relics()[shop.relics[1]].price && relic_price(shop, 3) == -1,
+          "The leftmost relic costs 1 less");
+    CHECK(buy_relic(shop, 0, 0, run.context) == ShopResult::NotEnoughCoins, "No coins, no relic");
+    run.coins = 50;
+    const int price = relic_price(shop, 0);
+    CHECK(buy_relic(shop, 1, 0, run.context) == ShopResult::Ok && run.coins == 50 - price && owns_relic(run.p(1), shop.relics[0]), "A relic is bought by that player, with the purse");
+    CHECK(buy_relic(shop, 0, 0, run.context) == ShopResult::Sold && buy_relic(shop, 0, 9, run.context) == ShopResult::InvalidSlot, "Sold / invalid slots");
+    const int potion_cost = potion_price(shop, 2);
+    CHECK(buy_potion(shop, 0, 2, run.context) == ShopResult::Ok && run.p(0).potions.size() == 1 && run.coins == 50 - price - potion_cost && buy_potion(shop, 0, 2, run.context) == ShopResult::Sold,
+          "A potion is bought once");
+    for (int i = 0; i < POTION_SLOTS; ++i) give_random_potion(run.p(0), run.rng);
+    CHECK(buy_potion(shop, 0, 1, run.context) == ShopResult::NoRoom, "A full belt cannot buy");
+
+    run.coins = 100;
+    CHECK(card_price(Rarity::Common) == 2 && card_price(Rarity::Uncommon) == 3 && card_price(Rarity::Rare) == 6, "Card prices: 2 / 3 / 6");
+    for (Rarity rarity : {Rarity::Common, Rarity::Uncommon, Rarity::Rare}) {
+        CardId bought = CardId::Strike;
+        const int coins_before = run.coins;
+        const std::size_t size_before = run.p(0).deck.draw_pile().size();
+        CHECK(buy_card(0, rarity, run.context, &bought) == ShopResult::Ok && get_card_def(bought).rarity == rarity && run.coins == coins_before - card_price(rarity) &&
+              run.p(0).deck.draw_pile().size() == size_before + 1,
+              "A random card of the rarity bought: it joins the deck");
+    }
+    for (int i = 0; i < 100; ++i) buy_card(0, Rarity::Rare, run.context);
+    CHECK(buy_card(0, Rarity::Rare, run.context) == ShopResult::NotAvailable, "When the pool has no card of that rarity: not available");
+    run.coins = 1;
+    CHECK(buy_card(0, Rarity::Common, run.context) == ShopResult::NotEnoughCoins, "Not enough coins");
+
+    run.coins = 10;
+    const std::size_t size = run.p(1).deck.draw_pile().size();
+    CHECK(buy_card_removal(shop, 1, run.context) == ShopResult::Ok && run.coins == 7 && run.p(1).deck.draw_pile().size() == size - 1, "Removal: 3 coins");
+    CHECK(buy_card_removal(shop, 1, run.context) == ShopResult::AlreadyUsed, "...once per player for each merchant");
+    CHECK(buy_card_removal(shop, 0, run.context) == ShopResult::Ok && run.coins == 4, "...the other player can");
+    Merchant next = make_merchant(run.players, run.rng);
+    CHECK(buy_card_removal(next, 1, run.context) == ShopResult::Ok, "A new merchant: again");
+}
+
 const framework::Section SECTIONS[] = {
         {"Cards", test_cards},
         {"Combatants", test_combatants},
@@ -3593,6 +3823,8 @@ const framework::Section SECTIONS[] = {
         {"Relics", test_relics},
         {"RelicsCombat", test_relics_combat},
         {"FinishFight", test_finish_fight},
+        {"Rooms", test_rooms},
+        {"Merchant", test_merchant},
 };
 
 // `console_test --enemies`: every real enemy of DATA_DIR plays 40 rounds against a player that cannot die.

@@ -148,3 +148,16 @@ CardInstance Deck::take_from_draw_pile(std::size_t index) {
 }
 
 int Deck::shuffles() const {return shuffles_;}
+
+void Deck::add_card(const CardInstance& card) {
+    draw_pile_.push_back(card);
+}
+
+CardInstance Deck::remove_card(std::size_t index) {
+    return take_from_draw_pile(index);
+}
+
+void Deck::set_card(std::size_t index, const CardInstance& card) {
+    assert(index<draw_pile_.size());
+    draw_pile_[index]=card;
+}

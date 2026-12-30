@@ -24,6 +24,9 @@ struct Env {
     std::function<std::vector<std::size_t>(const Player&, std::vector<CardInstance>& top)> scry;
     std::function<std::size_t(const Player&, std::size_t count)> choose_option;
     std::function<std::size_t(const Player&, const std::vector<std::size_t>& relic_slots)> choose_relic;
+    std::function<std::vector<std::size_t>(const Player&, std::size_t count, const std::vector<std::size_t>& candidates)> choose_deck_cards;
+    std::function<int(const Player&, const std::vector<CardId>& offers)> choose_reward_card;
+    std::function<bool(const Player&, const std::string& what, int price)> confirm_purchase;
 };
 
 inline std::vector<std::size_t> choose_first_cards(const Player&, std::size_t count) {

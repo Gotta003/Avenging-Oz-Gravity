@@ -21,8 +21,10 @@ constexpr int OFFER_SIZE=3;
 class CardPool {
 public:
     CardPool(const std::string& owner, const Unlocks& unlocks);
-    std::vector<CardId> offer(std::mt19937& rng, bool rare_only=false) const;
+    std::vector<CardId> offer(std::mt19937& rng, bool rare_only=false, std::size_t count=OFFER_SIZE) const;
     void take(CardId card);
+    bool draw(std::mt19937& rng, Rarity rarity, CardId& out);
+    bool random_card(std::mt19937& rng, CardId except, CardId& out) const;
     std::size_t size() const {
         return entries_.size()+static_cast<std::size_t>(rare_slots_);
     }

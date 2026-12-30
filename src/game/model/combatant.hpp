@@ -26,6 +26,8 @@ struct RelicState {
     std::size_t relic=0;
     std::vector<int> used_combat;
     std::vector<int> used_room;
+    int charges=0;
+    bool discard=false;
 };
 
 struct Player {

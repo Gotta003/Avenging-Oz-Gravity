@@ -20,6 +20,9 @@ public:
     void exhaust(const CardInstance& card);
     //Functions for tests and UI
     const std::vector<CardInstance>& draw_pile() const;
+    void add_card(const CardInstance& card);
+    CardInstance remove_card(std::size_t index);
+    void set_card(std::size_t index, const CardInstance& card);
     CardInstance take_from_draw_pile(std::size_t index);
     int shuffles() const;
     const std::vector<CardInstance>& hand() const;
